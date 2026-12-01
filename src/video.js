@@ -530,10 +530,17 @@ async function videoPlatformsStatus(env) {
    enabled: await platformEnabled(env, "youtube"),
    configured: ytConfigured(env) && !!(await getSetting(env, "yt_refresh_token"))
   },
-  instagram: {
-   enabled: await platformEnabled(env, "instagram"),
-   configured: !!(env.PAGE_ACCESS_TOKEN)
-  },
+  instagram: await (async () => {
+   const base = { enabled: await platformEnabled(env, "instagram") };
+   if (!env.PAGE_ACCESS_TOKEN) return { ...base, configured: false };
+   /* اكتشاف حساب الأعمال فعليًا حتى تظهر حالة الربط الحقيقية في اللوحة */
+   try {
+    await igBusinessId(env);
+    return { ...base, configured: true };
+   } catch (e) {
+    return { ...base, configured: false, error: String(e.message || e).slice(0, 160) };
+   }
+  })(),
   x: { enabled: await platformEnabled(env, "x"), configured: xConfigured(env) },
   tiktok: {
    enabled: await platformEnabled(env, "tiktok"),

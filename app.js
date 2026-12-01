@@ -1338,7 +1338,11 @@
 
         if (box) box.checked = pf.enabled === true;
         if (state) {
-          state.textContent = pf.configured ? "" : "— المفاتيح غير مضبوطة بعد";
+          state.textContent = pf.configured
+            ? ""
+            : pf.error
+              ? "— " + pf.error
+              : "— المفاتيح غير مضبوطة بعد";
         }
       });
 
