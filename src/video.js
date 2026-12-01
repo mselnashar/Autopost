@@ -141,7 +141,14 @@ async function igBusinessId(env) {
  const id = d.instagram_business_account?.id;
 
  if (!id) {
-  throw Error("لا يوجد حساب إنستغرام أعمال مربوط بالصفحة — اربطه من إعدادات الصفحة");
+  /* ميّز سبب الفشل: خطأ صلاحيات من Graph مقابل عدم وجود ربط فعلي */
+  if (d.error) {
+   throw Error(
+    "فيسبوك API (" + (d.error.code || "?") + "): " +
+    String(d.error.message || "خطأ غير معروف").slice(0, 180)
+   );
+  }
+  throw Error("لا يوجد حساب إنستغرام أعمال مربوط بالصفحة — اربطه من إعدادات الصفحة ← الحسابات المرتبطة");
  }
 
  await setSetting(env, "ig_business_id", id);
