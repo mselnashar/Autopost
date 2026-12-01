@@ -1140,7 +1140,7 @@ async function handleOAuth(url, env) {
   u.searchParams.set("client_key", env.TT_CLIENT_KEY);
   u.searchParams.set("redirect_uri", redirectUri);
   u.searchParams.set("response_type", "code");
-  u.searchParams.set("scope", "video.upload");
+  u.searchParams.set("scope", "video.publish");
   u.searchParams.set("state", state);
 
   return Response.redirect(u.toString(), 302);
