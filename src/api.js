@@ -25,8 +25,9 @@ import { blogConfigured, getGoogleToken, getBlogId, getBlogHours, buildBlogHtml,
 import { notifyReady } from "./notify.js";
 import { autoDraftEnabled, publishStoredPost } from "./auto.js";
 import { scanAnalytics, analyticsOverview, categoryPerformance } from "./analytics.js";
-import { platformsStatus, publishExtraPlatforms } from "./platforms.js";
+import { platformsStatus, publishExtraPlatforms, platformEnabled } from "./platforms.js";
 import { publishVideoPlatforms, videoPlatformsStatus, getSetting, setSetting, ytConfigured, ttConfigured } from "./video.js";
+import { stageVideo, serveMedia, deleteMedia } from "./media.js";
 import { html } from "./dashboard.js";
 
 export async function handleRequest(request, env) {
@@ -42,6 +43,11 @@ export async function handleRequest(request, env) {
   /* ربط يوتيوب/تيك توك عبر OAuth — البداية بمفتاح الإدارة، والعودة محمية بتوقيع الحالة */
   if (url.pathname.startsWith("/auth/")) {
    return handleOAuth(url, env);
+  }
+
+  /* ملفات الفيديو المؤقتة (تسحبها خوادم إنستغرام) — مفتاح عشوائي غير قابل للتخمين */
+  if (url.pathname.startsWith("/media/") && request.method === "GET") {
+   return serveMedia(env, decodeURIComponent(url.pathname.slice(7)));
   }
 
   if (!url.pathname.startsWith("/api/")) {
@@ -1047,13 +1053,23 @@ export async function handleRequest(request, env) {
      "INSERT INTO publish_logs (result,message,fb_post_id) VALUES ('reel',?,?)"
     ).bind(videoId, videoId).run();
 
+    /* إنستغرام يحتاج رابطاً عاماً: رفع مؤقت إلى R2 إن كان مفعّلاً */
+    let staged = null;
+
+    if (env.MEDIA && await platformEnabled(env, "instagram")) {
+     staged = await stageVideo(env, url.origin, bytes);
+    }
+
     /* المنصات الإضافية المفعّلة — فشل أي منها لا يلغي نجاح فيسبوك */
     const others = await publishVideoPlatforms(env, {
      bytes,
-     url: null, /* إنستغرام ينتظر تفعيل R2 */
+     url: staged ? staged.url : null,
      title,
      caption: description
     });
+
+    /* حذف الملف المؤقت بعد انتهاء إنستغرام من سحبه ومعالجته */
+    if (staged) await deleteMedia(env, staged.key);
 
     return json({ ok: true, video_id: videoId, platforms: others });
    } catch (e) {
