@@ -371,7 +371,7 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v1.4.0/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v1.5.0/app.js" defer></script>
 </body>
 </html>`;
 
