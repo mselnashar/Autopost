@@ -26,6 +26,7 @@ import { notifyReady } from "./notify.js";
 import { autoDraftEnabled, publishStoredPost } from "./auto.js";
 import { scanAnalytics, analyticsOverview, categoryPerformance } from "./analytics.js";
 import { platformsStatus, publishExtraPlatforms } from "./platforms.js";
+import { publishVideoPlatforms, videoPlatformsStatus, getSetting, setSetting, ytConfigured, ttConfigured } from "./video.js";
 import { html } from "./dashboard.js";
 
 export async function handleRequest(request, env) {
@@ -36,6 +37,11 @@ export async function handleRequest(request, env) {
    return new Response(html, {
     headers: { "Content-Type": "text/html; charset=utf-8" }
    });
+  }
+
+  /* ربط يوتيوب/تيك توك عبر OAuth — البداية بمفتاح الإدارة، والعودة محمية بتوقيع الحالة */
+  if (url.pathname.startsWith("/auth/")) {
+   return handleOAuth(url, env);
   }
 
   if (!url.pathname.startsWith("/api/")) {
@@ -971,7 +977,10 @@ export async function handleRequest(request, env) {
 
   if (url.pathname === "/api/platforms/status" && request.method === "GET") {
    try {
-    return json({ ok: true, platforms: await platformsStatus(env) });
+    const text = await platformsStatus(env);
+    const video = await videoPlatformsStatus(env);
+
+    return json({ ok: true, platforms: { ...text, ...video } });
    } catch (e) {
     return json({ ok: false, error: e.message }, 500);
    }
@@ -982,7 +991,7 @@ export async function handleRequest(request, env) {
     const b = await request.json();
     const key = String(b.platform || "");
 
-    if (!["instagram", "telegram", "x"].includes(key)) {
+    if (!["instagram", "telegram", "x", "youtube", "tiktok"].includes(key)) {
      return json({ ok: false, error: "منصة غير معروفة" }, 400);
     }
 
@@ -1000,5 +1009,192 @@ export async function handleRequest(request, env) {
    }
   }
 
+  if (url.pathname === "/api/video/status" && request.method === "GET") {
+   try {
+    return json({ ok: true, platforms: await videoPlatformsStatus(env) });
+   } catch (e) {
+    return json({ ok: false, error: e.message }, 500);
+   }
+  }
+
+  /* نشر الفيديو على فيسبوك + كل المنصات المفعّلة من مكان واحد */
+  if (url.pathname === "/api/reel/publish-all" && request.method === "POST") {
+   try {
+    const declared = Number(request.headers.get("content-length") || 0);
+
+    if (declared > MAX_REEL_BYTES) {
+     return json({ ok: false, error: "حجم الفيديو أكبر من 60 ميغابايت" }, 413);
+    }
+
+    const bytes = await request.arrayBuffer();
+
+    if (!bytes.byteLength || bytes.byteLength > MAX_REEL_BYTES) {
+     return json({ ok: false, error: "حجم الفيديو غير صالح" }, 400);
+    }
+
+    let description = "";
+    try {
+     description = decodeURIComponent(request.headers.get("x-description") || "");
+    } catch (e) {}
+
+    const title = description.split("\n")[0].trim() || "أقوال";
+
+    /* فيسبوك أولاً كالمعتاد */
+    const videoId = await publishReel(env, bytes, description.slice(0, 800));
+
+    await ensurePublishLogsSchema(env.DB);
+    await env.DB.prepare(
+     "INSERT INTO publish_logs (result,message,fb_post_id) VALUES ('reel',?,?)"
+    ).bind(videoId, videoId).run();
+
+    /* المنصات الإضافية المفعّلة — فشل أي منها لا يلغي نجاح فيسبوك */
+    const others = await publishVideoPlatforms(env, {
+     bytes,
+     url: null, /* إنستغرام ينتظر تفعيل R2 */
+     title,
+     caption: description
+    });
+
+    return json({ ok: true, video_id: videoId, platforms: others });
+   } catch (e) {
+    return json({ ok: false, error: e.message }, 500);
+   }
+  }
+
   return new Response("Not Found", { status: 404 });
  }
+
+/* ---------- ربط يوتيوب وتيك توك (OAuth) ---------- */
+
+/* توقيع الحالة بمفتاح الإدارة حتى لا يُزوَّر رابط العودة */
+async function oauthState(env, provider) {
+ const enc = new TextEncoder();
+ const k = await crypto.subtle.importKey(
+  "raw", enc.encode(env.ADMIN_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+ );
+ const sig = await crypto.subtle.sign("HMAC", k, enc.encode(provider));
+ return btoa(String.fromCharCode(...new Uint8Array(sig)));
+}
+
+function oauthPage(title, body) {
+ return new Response(
+  `<!doctype html><html dir=rtl lang=ar><head><meta charset=utf-8><title>${title}</title></head>` +
+  `<body style="font-family:sans-serif;text-align:center;padding:60px 20px"><h2>${title}</h2><p>${body}</p></body></html>`,
+  { headers: { "Content-Type": "text/html; charset=utf-8" } }
+ );
+}
+
+async function handleOAuth(url, env) {
+ const provider = url.pathname.split("/")[2] || "";
+ const action = url.pathname.split("/")[3] || "";
+
+ if (!["youtube", "tiktok"].includes(provider)) {
+  return new Response("Not Found", { status: 404 });
+ }
+
+ const redirectUri = url.origin + "/auth/" + provider + "/callback";
+
+ if (action === "start") {
+  if (!env.ADMIN_KEY || url.searchParams.get("key") !== env.ADMIN_KEY) {
+   return oauthPage("مرفوض", "مفتاح الإدارة غير صحيح.");
+  }
+
+  const state = await oauthState(env, provider);
+
+  if (provider === "youtube") {
+   if (!ytConfigured(env)) return oauthPage("يوتيوب غير مضبوط", "أضف YT_CLIENT_ID و YT_CLIENT_SECRET أولاً.");
+
+   const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+
+   u.searchParams.set("client_id", env.YT_CLIENT_ID);
+   u.searchParams.set("redirect_uri", redirectUri);
+   u.searchParams.set("response_type", "code");
+   u.searchParams.set("scope", "https://www.googleapis.com/auth/youtube.upload");
+   u.searchParams.set("access_type", "offline");
+   u.searchParams.set("prompt", "consent");
+   u.searchParams.set("state", state);
+
+   return Response.redirect(u.toString(), 302);
+  }
+
+  if (!ttConfigured(env)) return oauthPage("تيك توك غير مضبوط", "أضف TT_CLIENT_KEY و TT_CLIENT_SECRET أولاً.");
+
+  const u = new URL("https://www.tiktok.com/v2/auth/authorize/");
+
+  u.searchParams.set("client_key", env.TT_CLIENT_KEY);
+  u.searchParams.set("redirect_uri", redirectUri);
+  u.searchParams.set("response_type", "code");
+  u.searchParams.set("scope", "video.upload");
+  u.searchParams.set("state", state);
+
+  return Response.redirect(u.toString(), 302);
+ }
+
+ if (action === "callback") {
+  if (url.searchParams.get("state") !== (await oauthState(env, provider))) {
+   return oauthPage("مرفوض", "حالة OAuth غير صحيحة.");
+  }
+
+  const code = url.searchParams.get("code") || "";
+
+  if (!code) {
+   return oauthPage("لم يكتمل الربط", "لم يصل رمز التفويض: " + (url.searchParams.get("error") || "أُلغي الطلب"));
+  }
+
+  try {
+   if (provider === "youtube") {
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+     method: "POST",
+     headers: { "Content-Type": "application/x-www-form-urlencoded" },
+     body: new URLSearchParams({
+      code,
+      client_id: env.YT_CLIENT_ID,
+      client_secret: env.YT_CLIENT_SECRET,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code"
+     })
+    });
+    const d = await r.json().catch(() => ({}));
+
+    if (!r.ok || !d.refresh_token) {
+     throw Error(d.error_description || d.error || "لم يصل توكن التحديث");
+    }
+
+    await setSetting(env, "yt_refresh_token", d.refresh_token);
+
+    return oauthPage("تم ربط يوتيوب ✅", "ارجع للوحة التحكم وفعّل منصة يوتيوب.");
+   }
+
+   const r = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+     code,
+     client_key: env.TT_CLIENT_KEY,
+     client_secret: env.TT_CLIENT_SECRET,
+     redirect_uri: redirectUri,
+     grant_type: "authorization_code"
+    })
+   });
+   const d = await r.json().catch(() => ({}));
+
+   if (!r.ok || !d.access_token) {
+    throw Error(d.error_description || d.error || "تعذر استبدال الرمز");
+   }
+
+   await setSetting(env, "tt_access_token", d.access_token);
+   await setSetting(env, "tt_access_exp", String(Date.now() + (d.expires_in || 86400) * 1000));
+
+   if (d.refresh_token) {
+    await setSetting(env, "tt_refresh_token", d.refresh_token);
+    await setSetting(env, "tt_refresh_exp", String(Date.now() + (d.refresh_expires_in || 31536000) * 1000));
+   }
+
+   return oauthPage("تم ربط تيك توك ✅", "ارجع للوحة التحكم وفعّل منصة تيك توك. تنبيه: الفيديوهات ستُنشر خاصة (تظهر لك فقط) حتى تعتمد تيك توك التطبيق.");
+  } catch (e) {
+   return oauthPage("فشل الربط", String(e.message || e).slice(0, 300));
+  }
+ }
+
+ return new Response("Not Found", { status: 404 });
+}

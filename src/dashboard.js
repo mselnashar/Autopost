@@ -260,7 +260,9 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <label>الوصف (حتى 800 حرف)</label>
 <textarea id="reelCaption" maxlength="800" style="min-height:110px" placeholder="وصف الريلز مع الوسوم"></textarea>
 <button id="reelPublishBtn" class="primary block" style="margin-top:12px" onclick="reelPublish()" disabled>نشر الريلز</button>
+<button id="reelPublishAllBtn" class="secondary block" style="margin-top:8px" onclick="reelPublishAll()" disabled>نشر على كل المنصات المفعّلة</button>
 <div id="reelStatus" class="status"></div>
+<div id="reelPlatforms"></div>
 <button id="reelCheckBtn" class="secondary block" style="display:none;margin-top:8px" onclick="reelCheck()">فحص حالة المعالجة</button>
 </div>
 </section>
@@ -337,6 +339,9 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <label class="switch"><input type="checkbox" id="pfInstagram" onchange="togglePlatform('instagram')"> إنستغرام <span id="pfInstagramState" class="muted"></span></label>
 <label class="switch"><input type="checkbox" id="pfTelegram" onchange="togglePlatform('telegram')"> قناة تيليجرام <span id="pfTelegramState" class="muted"></span></label>
 <label class="switch"><input type="checkbox" id="pfX" onchange="togglePlatform('x')"> إكس (تويتر) <span id="pfXState" class="muted"></span></label>
+<label class="switch"><input type="checkbox" id="pfYoutube" onchange="togglePlatform('youtube')"> يوتيوب (فيديو) <span id="pfYoutubeState" class="muted"></span> <a id="ytConnect" href="#" style="margin-inline-start:8px">ربط يوتيوب</a></label>
+<label class="switch"><input type="checkbox" id="pfTiktok" onchange="togglePlatform('tiktok')"> تيك توك (فيديو) <span id="pfTiktokState" class="muted"></span> <a id="ttConnect" href="#" style="margin-inline-start:8px">ربط تيك توك</a></label>
+<p class="muted">فيديوهات إكس المجانية محدودة بنحو ١٤٠ ثانية، وفيديوهات تيك توك تُنشر خاصة حتى اعتماد التطبيق. يوتيوب وتيك توك يحتاجان الربط بحسابك أولاً.</p>
 <div id="pfStatus" class="status"></div>
 </div>
 

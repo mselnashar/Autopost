@@ -116,7 +116,7 @@ async function ensureAutoSchema(DB) {
   "INSERT OR IGNORE INTO auto_settings (key,value) VALUES ('use_builtin','1')"
  ).run();
 
- for (const pf of ["platform_instagram", "platform_telegram", "platform_x"]) {
+ for (const pf of ["platform_instagram", "platform_telegram", "platform_x", "platform_youtube", "platform_tiktok"]) {
   await DB.prepare(
    "INSERT OR IGNORE INTO auto_settings (key,value) VALUES (?,'0')"
   ).bind(pf).run();

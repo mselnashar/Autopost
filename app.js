@@ -1082,6 +1082,7 @@
 
     reelFileObj = null;
     $("reelPublishBtn").disabled = true;
+    $("reelPublishAllBtn").disabled = true;
     $("reelInfo").textContent = "";
 
     if (!file) return;
@@ -1111,6 +1112,7 @@
       URL.revokeObjectURL(video.src);
       reelFileObj = file;
       $("reelPublishBtn").disabled = false;
+      $("reelPublishAllBtn").disabled = false;
     };
 
     video.onerror = () => {
@@ -1121,17 +1123,21 @@
     video.src = URL.createObjectURL(file);
   }
 
-  function reelPublish() {
+  /* إرسال الريلز لأي نقطة نشر مع عرض التقدم */
+  function reelSend(path, confirmText, done) {
     if (!reelFileObj) return;
-    if (!confirm("نشر هذا الريلز على صفحة Facebook؟")) return;
+    if (!confirm(confirmText)) return;
 
     const button = $("reelPublishBtn");
+    const buttonAll = $("reelPublishAllBtn");
     button.disabled = true;
+    buttonAll.disabled = true;
     $("reelCheckBtn").style.display = "none";
+    $("reelPlatforms").innerHTML = "";
     showStatus("reelStatus", "جاري الرفع... 0%");
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/reel/publish");
+    xhr.open("POST", path);
     xhr.setRequestHeader("Authorization", "Bearer " + $("admin").value.trim());
     xhr.setRequestHeader("Content-Type", reelFileObj.type || "video/mp4");
     xhr.setRequestHeader(
@@ -1144,13 +1150,14 @@
         const pct = Math.round(e.loaded / e.total * 100);
         showStatus(
           "reelStatus",
-          pct < 100 ? "جاري الرفع... " + pct + "%" : "اكتمل الرفع، جاري النشر على Facebook..."
+          pct < 100 ? "جاري الرفع... " + pct + "%" : "اكتمل الرفع، جاري النشر..."
         );
       }
     };
 
     xhr.onload = () => {
       button.disabled = false;
+      buttonAll.disabled = false;
 
       try {
         const data = JSON.parse(xhr.responseText);
@@ -1159,10 +1166,7 @@
           throw new Error(data.error || "فشل نشر الريلز");
         }
 
-        reelVideoId = data.video_id;
-        showStatus("reelStatus", "تم إرسال الريلز (" + data.video_id + "). قد تستغرق المعالجة دقائق.", "ok");
-        $("reelCheckBtn").style.display = "block";
-
+        done(data);
       } catch (error) {
         showStatus("reelStatus", error.message, "err");
       }
@@ -1170,11 +1174,40 @@
 
     xhr.onerror = () => {
       button.disabled = false;
+      buttonAll.disabled = false;
       showStatus("reelStatus", "انقطع الاتصال أثناء الرفع", "err");
     };
 
     xhr.send(reelFileObj);
   }
+
+  const PF_NAMES = { youtube: "يوتيوب", instagram: "إنستغرام", x: "إكس", tiktok: "تيك توك" };
+
+  function reelPublish() {
+    reelSend("/api/reel/publish", "نشر هذا الريلز على صفحة Facebook؟", data => {
+      reelVideoId = data.video_id;
+      showStatus("reelStatus", "تم إرسال الريلز (" + data.video_id + "). قد تستغرق المعالجة دقائق.", "ok");
+      $("reelCheckBtn").style.display = "block";
+    });
+  }
+
+  function reelPublishAll() {
+    reelSend("/api/reel/publish-all", "نشر هذا الريلز على فيسبوك وكل المنصات المفعّلة؟", data => {
+      reelVideoId = data.video_id;
+      showStatus("reelStatus", "تم إرسال الريلز لفيسبوك (" + data.video_id + "). قد تستغرق المعالجة دقائق.", "ok");
+      $("reelCheckBtn").style.display = "block";
+
+      const rows = Object.entries(data.platforms || {}).map(([key, r]) => {
+        const name = PF_NAMES[key] || key;
+        return r.ok
+          ? "<div>✅ " + name + "</div>"
+          : "<div>❌ " + name + ": " + (r.error || "فشل") + "</div>";
+      });
+
+      $("reelPlatforms").innerHTML = rows.join("") || "<div class=muted>لا توجد منصات إضافية مفعّلة</div>";
+    });
+  }
+
 
   async function reelCheck() {
     if (!reelVideoId) return;
@@ -1288,7 +1321,9 @@
   const PF_LABELS = {
     instagram: ["pfInstagram", "pfInstagramState"],
     telegram: ["pfTelegram", "pfTelegramState"],
-    x: ["pfX", "pfXState"]
+    x: ["pfX", "pfXState"],
+    youtube: ["pfYoutube", "pfYoutubeState"],
+    tiktok: ["pfTiktok", "pfTiktokState"]
   };
 
   async function loadPlatforms() {
@@ -1306,6 +1341,14 @@
           state.textContent = pf.configured ? "" : "— المفاتيح غير مضبوطة بعد";
         }
       });
+
+      /* روابط ربط يوتيوب وتيك توك تحمل مفتاح الإدارة */
+      const adminKey = $("admin").value.trim();
+      const ytLink = $("ytConnect");
+      const ttLink = $("ttConnect");
+
+      if (ytLink) ytLink.href = "/auth/youtube/start?key=" + encodeURIComponent(adminKey);
+      if (ttLink) ttLink.href = "/auth/tiktok/start?key=" + encodeURIComponent(adminKey);
     } catch (error) {
       console.error("Platforms:", error);
     }
@@ -1336,7 +1379,7 @@
     clearEditor, loadDrafts, regenerateImage, deleteDraft, publishDraft,
     loadAuto, toggleAuto, setPreset, saveHours, saveRequireImage, testImage,
     storyFindImage, storyDraw, storyPublish, saveAutoStory,
-    reelPick, reelPublish, reelCheck, addFallback,
+    reelPick, reelPublish, reelPublishAll, reelCheck, addFallback,
     blogCheck, blogPreview, blogGenerate, blogPublish,
     addTopics, saveBuiltin, testNotify, loadAnalytics, refreshAnalytics,
     scheduleDraft, unscheduleDraft, loadCalendar, loadPlatforms, togglePlatform
