@@ -29,6 +29,7 @@ import { platformsStatus, publishExtraPlatforms, platformEnabled } from "./platf
 import { publishVideoPlatforms, videoPlatformsStatus, getSetting, setSetting, ytConfigured, ttConfigured } from "./video.js";
 import { stageVideo, serveMedia, deleteMedia } from "./media.js";
 import { html } from "./dashboard.js";
+import { TERMS_HTML, PRIVACY_HTML } from "./legal.js";
 
 export async function handleRequest(request, env) {
   applyWikiUA(env);
@@ -36,6 +37,13 @@ export async function handleRequest(request, env) {
 
   if (url.pathname === "/" && request.method === "GET") {
    return new Response(html, {
+    headers: { "Content-Type": "text/html; charset=utf-8" }
+   });
+  }
+
+  /* صفحات عامة: الشروط والخصوصية (تطلبها نماذج منصات المطورين) */
+  if ((url.pathname === "/terms" || url.pathname === "/privacy") && request.method === "GET") {
+   return new Response(url.pathname === "/terms" ? TERMS_HTML : PRIVACY_HTML, {
     headers: { "Content-Type": "text/html; charset=utf-8" }
    });
   }
