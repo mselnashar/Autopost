@@ -123,6 +123,75 @@ async function publishVideoToYouTube(env, bytes, title, description) {
 
 /* ---------- إنستغرام: ريلز من رابط عام ---------- */
 
+/* وضع «تسجيل الدخول بإنستغرام»: توكن IG_TOKEN (سر) يُجدَّد تلقائيًا ويُحفظ في D1 (ig_token)
+   ويعمل عبر graph.instagram.com بدون صفحة فيسبوك. الوضع القديم (توكن الصفحة) يبقى احتياطًا. */
+const IG_HOST = "https://graph.instagram.com";
+
+async function igLoginToken(env) {
+ return (await getSetting(env, "ig_token")) || env.IG_TOKEN || "";
+}
+
+async function igContext(env) {
+ const token = await igLoginToken(env);
+
+ if (token) {
+  let id = await getSetting(env, "ig_login_user_id");
+
+  if (!id) {
+   const r = await fetch(`${IG_HOST}/${GRAPH_VERSION}/me?fields=user_id,username,account_type&access_token=${encodeURIComponent(token)}`);
+   const d = await r.json().catch(() => ({}));
+
+   if (!r.ok || !(d.user_id || d.id)) {
+    throw Error("إنستغرام (" + (d.error?.code || r.status) + "): " + String(d.error?.message || "توكن غير صالح").slice(0, 180));
+   }
+
+   id = String(d.user_id || d.id);
+   await setSetting(env, "ig_login_user_id", id);
+   if (d.username) await setSetting(env, "ig_login_username", d.username);
+  }
+
+  return { base: `${IG_HOST}/${GRAPH_VERSION}`, token, id, mode: "instagram-login" };
+ }
+
+ if (!env.PAGE_ACCESS_TOKEN) throw Error("لا يوجد توكن إنستغرام (IG_TOKEN) ولا توكن الصفحة");
+
+ return {
+  base: `https://graph.facebook.com/${GRAPH_VERSION}`,
+  token: env.PAGE_ACCESS_TOKEN,
+  id: await igBusinessId(env),
+  mode: "facebook-page"
+ };
+}
+
+/* تجديد التوكن الطويل (60 يومًا) كل ~25 يومًا؛ يُستدعى من فحص الصحة الساعي */
+async function refreshIgToken(env, force = false) {
+ const token = await igLoginToken(env);
+
+ if (!token) return "none";
+
+ const last = Number(await getSetting(env, "ig_token_refreshed_at")) || 0;
+
+ if (!last) {
+  /* أول مرة نرى فيها التوكن: نعتبره حديثًا ونبدأ العد */
+  await setSetting(env, "ig_token_refreshed_at", String(Date.now()));
+  if (!force) return "started";
+ }
+
+ if (!force && Date.now() - last < 25 * 86400000) return "fresh";
+
+ const r = await fetch(`${IG_HOST}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(token)}`);
+ const d = await r.json().catch(() => ({}));
+
+ if (!r.ok || !d.access_token) {
+  throw Error("تجديد توكن إنستغرام فشل: " + String(d.error?.message || r.status).slice(0, 160));
+ }
+
+ await setSetting(env, "ig_token", d.access_token);
+ await setSetting(env, "ig_token_refreshed_at", String(Date.now()));
+
+ return "refreshed";
+}
+
 /* اكتشاف حساب إنستغرام للأعمال المربوط بالصفحة وتخزينه */
 async function igBusinessId(env) {
  if (env.IG_BUSINESS_ID) return env.IG_BUSINESS_ID;
@@ -157,10 +226,7 @@ async function igBusinessId(env) {
 }
 
 async function publishVideoToInstagram(env, videoUrl, caption) {
- if (!env.PAGE_ACCESS_TOKEN) throw Error("PAGE_ACCESS_TOKEN غير مضبوط");
-
- const ig = await igBusinessId(env);
- const base = `https://graph.facebook.com/${GRAPH_VERSION}`;
+ const { base, token, id: ig } = await igContext(env);
 
  /* 1) إنشاء حاوية الريلز */
  const mk = await fetch(`${base}/${ig}/media`, {
@@ -170,7 +236,7 @@ async function publishVideoToInstagram(env, videoUrl, caption) {
    video_url: videoUrl,
    caption: truncate(caption, 2100),
    share_to_feed: "true",
-   access_token: env.PAGE_ACCESS_TOKEN
+   access_token: token
   })
  });
  const md = await mk.json().catch(() => ({}));
@@ -186,7 +252,7 @@ async function publishVideoToInstagram(env, videoUrl, caption) {
   await sleep(3000);
 
   const st = await fetch(
-   `${base}/${md.id}?fields=status_code&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`
+   `${base}/${md.id}?fields=status_code&access_token=${encodeURIComponent(token)}`
   );
   const sd = await st.json().catch(() => ({}));
 
@@ -199,7 +265,7 @@ async function publishVideoToInstagram(env, videoUrl, caption) {
  /* 3) النشر */
  const pub = await fetch(`${base}/${ig}/media_publish`, {
   method: "POST",
-  body: new URLSearchParams({ creation_id: md.id, access_token: env.PAGE_ACCESS_TOKEN })
+  body: new URLSearchParams({ creation_id: md.id, access_token: token })
  });
  const pd = await pub.json().catch(() => ({}));
 
@@ -491,6 +557,21 @@ async function publishVideoPlatforms(env, video) {
    (مثلاً انتهاء توكن يوتيوب بعد ٧ أيام في وضع Testing) بدل الفشل الصامت.
    يُنبَّه مرة واحدة لكل عطل حتى يُصلح. */
 async function checkVideoPlatformsHealth(env) {
+
+ /* تجديد توكن إنستغرام الطويل قبل انتهائه، مع تنبيه واحد عند الفشل */
+ try {
+  await refreshIgToken(env);
+  await setSetting(env, "health_alerted_instagram", "0");
+ } catch (e) {
+  if ((await getSetting(env, "health_alerted_instagram")) !== "1") {
+   await setSetting(env, "health_alerted_instagram", "1");
+   await notify(
+    env,
+    "⚠️ توكن إنستغرام لم يتجدد\nالسبب: " + String(e.message || e).slice(0, 200) +
+    "\nالحل: ولّد توكنًا جديدًا من لوحة مطوري ميتا (API setup with Instagram Login) وأرسله."
+   );
+  }
+ }
  const probes = {
   youtube: {
    name: "يوتيوب",
@@ -539,10 +620,12 @@ async function videoPlatformsStatus(env) {
   },
   instagram: await (async () => {
    const base = { enabled: await platformEnabled(env, "instagram") };
-   if (!env.PAGE_ACCESS_TOKEN) return { ...base, configured: false };
-   /* اكتشاف حساب الأعمال فعليًا حتى تظهر حالة الربط الحقيقية في اللوحة */
+   if (!env.PAGE_ACCESS_TOKEN && !env.IG_TOKEN && !(await getSetting(env, "ig_token"))) {
+    return { ...base, configured: false };
+   }
+   /* اكتشاف الحساب فعليًا حتى تظهر حالة الربط الحقيقية في اللوحة */
    try {
-    await igBusinessId(env);
+    await igContext(env);
     return { ...base, configured: true };
    } catch (e) {
     return { ...base, configured: false, error: String(e.message || e).slice(0, 160) };
@@ -559,5 +642,5 @@ async function videoPlatformsStatus(env) {
 export {
  publishVideoPlatforms, videoPlatformsStatus, checkVideoPlatformsHealth,
  publishVideoToYouTube, publishVideoToInstagram, publishVideoToX, publishVideoToTikTok,
- getSetting, setSetting, ytConfigured, ttConfigured
+ getSetting, setSetting, ytConfigured, ttConfigured, igContext, refreshIgToken
 };
