@@ -33,6 +33,9 @@
     // "WIKI_CONTACT": "you@example.com",
 
     // وضع المسودات التلقائية: "1" يحفظ المنشورات التلقائية كمسودات للمراجعة بدل النشر المباشر
-    "AUTO_DRAFT": "0"
+    "AUTO_DRAFT": "0",
+
+    // معرّف عميل Google OAuth (غير سري) — السر يُضبط عبر wrangler secret put YT_CLIENT_SECRET
+    "YT_CLIENT_ID": "7625151816-hd7s7k0uima6mmvflpitslgurhtgf19g.apps.googleusercontent.com"
   }
 } 
