@@ -17,6 +17,7 @@
 import { applyWikiUA } from "./images.js";
 import { runAutomaticPost, runDueScheduledPosts } from "./auto.js";
 import { scanAnalytics } from "./analytics.js";
+import { checkVideoPlatformsHealth } from "./video.js";
 import { handleRequest } from "./api.js";
 
 export default {
@@ -33,6 +34,7 @@ export default {
    ctx.waitUntil(runAutomaticPost(env, event.scheduledTime));
    ctx.waitUntil(runDueScheduledPosts(env));
    ctx.waitUntil(scanAnalytics(env));
+   ctx.waitUntil(checkVideoPlatformsHealth(env));
   }
  },
 
@@ -48,6 +50,13 @@ export default {
     await runDueScheduledPosts(env);
    } else if (body.type === "analytics-scan") {
     await scanAnalytics(env);
+
+    /* فحص صحة ربط منصات الفيديو — لا يُسقِط الدورة إن تعذّر */
+    try {
+     await checkVideoPlatformsHealth(env);
+    } catch (e) {
+     console.log("video health:", e.message);
+    }
    }
 
    message.ack();

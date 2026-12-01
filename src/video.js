@@ -18,6 +18,7 @@
 import { GRAPH_VERSION, pageId, sleep } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 import { truncate, platformEnabled } from "./platforms.js";
+import { notify } from "./notify.js";
 
 /* ---------- أدوات إعدادات ---------- */
 
@@ -479,6 +480,49 @@ async function publishVideoPlatforms(env, video) {
  return results;
 }
 
+/* فحص صحة ربط المنصات مع كل دورة ساعية: تنبيه مبكر عند انتهاء التوكن
+   (مثلاً انتهاء توكن يوتيوب بعد ٧ أيام في وضع Testing) بدل الفشل الصامت.
+   يُنبَّه مرة واحدة لكل عطل حتى يُصلح. */
+async function checkVideoPlatformsHealth(env) {
+ const probes = {
+  youtube: {
+   name: "يوتيوب",
+   ready: async () => ytConfigured(env) && !!(await getSetting(env, "yt_refresh_token")),
+   probe: () => ytAccessToken(env)
+  },
+  tiktok: {
+   name: "تيك توك",
+   ready: async () => ttConfigured(env) && !!(await getSetting(env, "tt_refresh_token")),
+   probe: () => ttAccessToken(env)
+  }
+ };
+
+ for (const [key, p] of Object.entries(probes)) {
+  try {
+   if (!(await platformEnabled(env, key)) || !(await p.ready())) continue;
+
+   const flag = "health_alerted_" + key;
+
+   try {
+    await p.probe();
+    await setSetting(env, flag, "0");
+   } catch (e) {
+    if ((await getSetting(env, flag)) !== "1") {
+     await setSetting(env, flag, "1");
+     await notify(
+      env,
+      "⚠️ ربط " + p.name + " توقف عن العمل\n" +
+      "السبب: " + String(e.message || e).slice(0, 200) + "\n" +
+      "الحل: لوحة التحكم ← الإعدادات ← رابط «ربط " + p.name + "» من جديد."
+     );
+    }
+   }
+  } catch (e) {
+   console.log("health " + key + ":", e.message);
+  }
+ }
+}
+
 /* حالة الربط للوحة التحكم */
 async function videoPlatformsStatus(env) {
  return {
@@ -499,7 +543,7 @@ async function videoPlatformsStatus(env) {
 }
 
 export {
- publishVideoPlatforms, videoPlatformsStatus,
+ publishVideoPlatforms, videoPlatformsStatus, checkVideoPlatformsHealth,
  publishVideoToYouTube, publishVideoToInstagram, publishVideoToX, publishVideoToTikTok,
  getSetting, setSetting, ytConfigured, ttConfigured
 };
