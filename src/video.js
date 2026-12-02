@@ -134,6 +134,13 @@ async function igLoginToken(env) {
 async function igContext(env) {
  const token = await igLoginToken(env);
 
+ if (token && token.startsWith("EAA")) {
+  /* توكن «تسجيل الدخول الموحّد» (System User): يعمل عبر graph.facebook.com مباشرة على حساب إنستغرام */
+  const id = (await getSetting(env, "ig_login_user_id")) || env.IG_BUSINESS_ID || "17841480391604387";
+
+  return { base: `https://graph.facebook.com/${GRAPH_VERSION}`, token, id, mode: "unified-login" };
+ }
+
  if (token) {
   let id = await getSetting(env, "ig_login_user_id");
 
@@ -167,7 +174,7 @@ async function igContext(env) {
 async function refreshIgToken(env, force = false) {
  const token = await igLoginToken(env);
 
- if (!token) return "none";
+ if (!token || token.startsWith("EAA")) return "none";
 
  const last = Number(await getSetting(env, "ig_token_refreshed_at")) || 0;
 
