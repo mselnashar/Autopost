@@ -88,7 +88,7 @@ async function publishVideoToYouTube(env, bytes, title, description) {
    },
    body: JSON.stringify({
     snippet: {
-     title: truncate(title || "أقوال", 95),
+     title: truncate(title || "أقوال", 100),
      description: desc,
      categoryId: "22"
     },
