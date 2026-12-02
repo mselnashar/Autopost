@@ -17,7 +17,7 @@ import { cairoSlot, getHours } from "./time.js";
 import { generateAutoContent, generateArticle } from "./generation.js";
 import { findTopicImage, requireImage, isCreditFree, saveImageToPost } from "./images.js";
 import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
-import { publishPost, publishStoryFromUrl } from "./facebook.js";
+import { publishPost, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify } from "./notify.js";
 import { publishExtraPlatforms } from "./platforms.js";
 
