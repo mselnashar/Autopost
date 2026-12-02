@@ -1192,7 +1192,7 @@ async function handleOAuth(url, env) {
 
  if (action === "start") {
   const adminOk = !!env.ADMIN_KEY && url.searchParams.get("key") === env.ADMIN_KEY;
-  const tempOk = provider === "blogger" && (await tempTokenOk(env, "blogger-start", url.searchParams.get("t")));
+  const tempOk = ["blogger", "youtube"].includes(provider) && (await tempTokenOk(env, provider + "-start", url.searchParams.get("t")));
 
   if (!adminOk && !tempOk) {
    return oauthPage("مرفوض", "الرابط غير صحيح أو انتهت صلاحيته.");
