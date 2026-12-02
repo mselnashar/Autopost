@@ -19,7 +19,14 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أقوال">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>أقوال | إدارة المحتوى</title>
 <style>
 :root{--p:#0f766e;--pd:#115e59;--bg:#f5f5f4;--c:#fff;--t:#1c1917;--m:#78716c;--b:#e7e5e4;--s:#f5f5f4;--ok:#166534;--err:#b91c1c}
@@ -29,13 +36,25 @@ button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;padding:12px 16px;min-height:44px}
 button:disabled{opacity:.45;cursor:default}
 .wrap{max-width:640px;margin:auto;padding:0 16px}
-.top{background:var(--c);border-bottom:1px solid var(--b);padding:12px 0}
+.top{background:var(--p);color:#fff;padding:12px 0;padding-top:max(12px,env(safe-area-inset-top))}
 .top .wrap{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .brand{font-size:20px;font-weight:700}
-.conn{font-size:12px;color:var(--m);display:flex;align-items:center;gap:6px}
-.conn:before{content:"";width:8px;height:8px;border-radius:50%;background:#d6d3d1}
-.login{display:flex;gap:8px;padding:14px 0 4px}
-.login input{flex:1}
+.conn{font-size:12px;color:rgba(255,255,255,.85);display:flex;align-items:center;gap:6px}
+.conn:before{content:"";width:8px;height:8px;border-radius:50%;background:#86efac}
+.top .out{background:rgba(255,255,255,.16);color:#fff;min-height:36px;padding:6px 12px;font-size:13px}
+.top .side{display:flex;align-items:center;gap:10px}
+body.locked{padding-bottom:0}
+body.locked .top,body.locked .tabs,body.locked main{display:none}
+#loginView{display:none}
+body.locked #loginView{display:flex}
+#loginView{position:fixed;inset:0;z-index:20;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:24px;background:linear-gradient(160deg,#14958a,#0b5d56);color:#fff;text-align:center}
+#loginView .logo{width:88px;height:88px;border-radius:24px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;margin-bottom:18px}
+#loginView h1{margin:0 0 6px;font-size:26px}
+#loginView p{margin:0 0 26px;opacity:.85;font-size:15px}
+#loginView .box{width:100%;max-width:340px}
+#loginView input{background:#fff;color:var(--t);text-align:center;padding:14px;border-radius:14px}
+#loginView button{width:100%;margin-top:12px;background:#fff;color:var(--pd);font-weight:700;min-height:50px;border-radius:14px}
+#loginErr{min-height:24px;margin-top:12px;font-size:14px;color:#fecaca}
 .tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--c);border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom)}
 .tabs .wrap{display:flex;padding:0 4px}
 .tabs button{flex:1;background:none;color:var(--m);padding:10px 2px 12px;font-size:12px;border-radius:0;position:relative}
@@ -96,19 +115,23 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 #imageTestPreview{display:none;width:100%;border-radius:12px;margin-top:10px}
 </style>
 </head>
-<body>
+<body class="locked">
+
+<div id="loginView">
+<div class="logo">أقوال</div>
+<h1>لوحة أقوال</h1>
+<p>أدخل مفتاح الإدارة للمتابعة</p>
+<form class="box" onsubmit="doLogin();return false">
+<input id="admin" type="password" placeholder="مفتاح الإدارة" autocomplete="current-password">
+<button type="submit" id="loginBtn">دخول</button>
+<div id="loginErr"></div>
+</form>
+</div>
 
 <header class="top"><div class="wrap">
 <div class="brand">أقوال</div>
-<div id="connection" class="conn">غير متصل</div>
+<div class="side"><div id="connection" class="conn">غير متصل</div><button class="out" type="button" onclick="doLogout()">خروج</button></div>
 </div></header>
-
-<div class="wrap">
-<div class="login">
-<input id="admin" type="password" placeholder="مفتاح الإدارة" autocomplete="current-password">
-<button class="primary" onclick="refreshAll()">دخول</button>
-</div>
-</div>
 
 <nav class="tabs"><div class="wrap">
 <button data-tab="home" class="active" onclick="showTab('home')">الرئيسية</button>
@@ -387,6 +410,35 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
 <script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v1.5.1/app.js" defer></script>
+<script>
+document.body.classList.add("locked");
+var KEY_STORE="aqwal_admin_key";
+async function doLogin(){
+ var input=document.getElementById("admin"),err=document.getElementById("loginErr"),btn=document.getElementById("loginBtn");
+ if(!input.value.trim()){err.textContent="أدخل المفتاح";return}
+ btn.disabled=true;err.textContent="";
+ try{await refreshAll()}catch(e){}
+ btn.disabled=false;
+ if(document.getElementById("connection").textContent.indexOf("متصل:")===0){
+  try{localStorage.setItem(KEY_STORE,input.value.trim())}catch(e){}
+  document.body.classList.remove("locked");showTab("home");
+ }else{
+  try{localStorage.removeItem(KEY_STORE)}catch(e){}
+  err.textContent="المفتاح غير صحيح، حاول مرة أخرى";
+ }
+}
+function doLogout(){
+ try{localStorage.removeItem(KEY_STORE)}catch(e){}
+ document.getElementById("admin").value="";
+ document.body.classList.add("locked");
+}
+addEventListener("DOMContentLoaded",function(){
+ var k=null;try{k=localStorage.getItem(KEY_STORE)}catch(e){}
+ if(k){document.getElementById("admin").value=k;doLogin()}
+});
+if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}
+</script>
+
 </body>
 </html>`;
 

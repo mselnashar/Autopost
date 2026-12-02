@@ -29,7 +29,23 @@ import { platformsStatus, publishExtraPlatforms, platformEnabled } from "./platf
 import { publishVideoPlatforms, videoPlatformsStatus, getSetting, setSetting, ytConfigured, ttConfigured } from "./video.js";
 import { stageVideo, serveMedia, deleteMedia } from "./media.js";
 import { html } from "./dashboard.js";
+import { I512_B64, I192_B64, I180_B64 } from "./icons.js";
 import { TERMS_HTML, PRIVACY_HTML } from "./legal.js";
+
+const ICON_ROUTES = {
+ "/icon-192.png": I192_B64,
+ "/icon-512.png": I512_B64,
+ "/apple-touch-icon.png": I180_B64
+};
+
+/* عامل الخدمة: يجعل التطبيق قابلاً للتثبيت فقط. لا يخزّن أي بيانات ولا يعترض الـ API. */
+const SW_JS = `self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+self.addEventListener("fetch", e => {
+  if (e.request.mode === "navigate") {
+    e.respondWith(fetch(e.request).catch(() => new Response("لا يوجد اتصال بالإنترنت", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } })));
+  }
+});`;
 
 export async function handleRequest(request, env) {
   applyWikiUA(env);
@@ -56,6 +72,39 @@ export async function handleRequest(request, env) {
   /* ملفات الفيديو المؤقتة (تسحبها خوادم إنستغرام) — مفتاح عشوائي غير قابل للتخمين */
   if (url.pathname.startsWith("/media/") && request.method === "GET") {
    return serveMedia(env, decodeURIComponent(url.pathname.slice(7)));
+  }
+
+  /* تطبيق قابل للتثبيت: manifest + عامل خدمة + أيقونات */
+  if (request.method === "GET" && url.pathname === "/manifest.webmanifest") {
+   return new Response(JSON.stringify({
+    name: "أقوال | إدارة المحتوى",
+    short_name: "أقوال",
+    description: "لوحة إدارة النشر التلقائي لصفحة أقوال",
+    lang: "ar",
+    dir: "rtl",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    background_color: "#0f766e",
+    theme_color: "#0f766e",
+    icons: [
+     { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+     { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }
+    ]
+   }), { headers: { "Content-Type": "application/manifest+json; charset=utf-8" } });
+  }
+
+  if (request.method === "GET" && url.pathname === "/sw.js") {
+   return new Response(SW_JS, {
+    headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" }
+   });
+  }
+
+  if (request.method === "GET" && ICON_ROUTES[url.pathname]) {
+   const bin = Uint8Array.from(atob(ICON_ROUTES[url.pathname]), c => c.charCodeAt(0));
+   return new Response(bin, {
+    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" }
+   });
   }
 
   if (!url.pathname.startsWith("/api/")) {
