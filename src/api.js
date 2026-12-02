@@ -1251,7 +1251,11 @@ async function handleOAuth(url, env) {
   if (provider === "youtube" && st && st === (await oauthState(env, "blogger"))) {
    const bcode = url.searchParams.get("code") || "";
 
-   if (!bcode) return oauthPage("لم يكتمل الربط", "لم يصل رمز التفويض: " + (url.searchParams.get("error") || "أُلغي الطلب"));
+   if (!bcode) {
+    await ensureAutoSchema(env.DB);
+    await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('blog_oauth_last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind("no code: " + String(url.searchParams.get("error") || "cancelled").slice(0, 100)).run().catch(() => {});
+    return oauthPage("لم يكتمل الربط", "لم يصل رمز التفويض: " + (url.searchParams.get("error") || "أُلغي الطلب"));
+   }
 
    try {
     const r = await fetch("https://oauth2.googleapis.com/token", {
@@ -1272,8 +1276,12 @@ async function handleOAuth(url, env) {
     await ensureAutoSchema(env.DB);
     await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('blog_refresh_token',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(d.refresh_token).run();
 
+    await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('blog_oauth_last','ok') ON CONFLICT(key) DO UPDATE SET value='ok'").run();
+
     return oauthPage("تم ربط بلوجر ✅", "تم حفظ الربط. ارجع للمحادثة.");
    } catch (e) {
+    await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('blog_oauth_last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind("error: " + String(e.message || e).slice(0, 200)).run().catch(() => {});
+
     return oauthPage("فشل الربط", String(e.message || e).slice(0, 300));
    }
   }

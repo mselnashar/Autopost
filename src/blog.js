@@ -23,6 +23,8 @@ const googleClient = env => ({
 
 const blogConfigured = env => { const c = googleClient(env); return !!(c.id && c.secret); };
 
+let googleToken = { value: "", exp: 0 };
+
 async function blogRefreshToken(env) {
  await ensureAutoSchema(env.DB);
  const r = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='blog_refresh_token'").first();
