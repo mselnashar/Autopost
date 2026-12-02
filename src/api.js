@@ -28,6 +28,7 @@ import { scanAnalytics, analyticsOverview, categoryPerformance } from "./analyti
 import { platformsStatus, publishExtraPlatforms, platformEnabled } from "./platforms.js";
 import { publishVideoPlatforms, videoPlatformsStatus, getSetting, setSetting, ytConfigured, ttConfigured } from "./video.js";
 import { stageVideo, serveMedia, deleteMedia } from "./media.js";
+import { handleQueue, queueAuthorized } from "./queuepub.js";
 import { html } from "./dashboard.js";
 import { I512_B64, I192_B64, I180_B64, LOGIN_B64 } from "./icons.js";
 import { TERMS_HTML, PRIVACY_HTML } from "./legal.js";
@@ -110,6 +111,14 @@ export async function handleRequest(request, env) {
 
   if (!url.pathname.startsWith("/api/")) {
    return new Response("Not Found", { status: 404 });
+  }
+
+  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts") && queueAuthorized(request, env)) {
+   try {
+    return await handleQueue(request, env, url);
+   } catch (e) {
+    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 500);
+   }
   }
 
   if (!env.ADMIN_KEY) {

@@ -1,0 +1,97 @@
+/* نشر طابور الفيديو بإيصالات لكل منصة (يمنع التكرار)
+ * مفتاح خاص PUBLISH_KEY يعمل على هذين المسارين فقط:
+ *   POST /api/queue/publish   (x-number, x-description مشفّر، جسم الطلب = mp4)
+ *   GET  /api/queue/receipts  (?number= اختياري)
+ * كل منصة لها صف في video_receipts: started | ok | failed. صف started بلا نتيجة = غير مؤكد، لا يُعاد النشر تلقائيًا. */
+import { json, MAX_REEL_BYTES } from "./config.js";
+import { publishReel } from "./facebook.js";
+import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
+import { platformEnabled } from "./platforms.js";
+import { stageVideo, deleteMedia } from "./media.js";
+
+let ready = false;
+
+async function ensureReceipts(DB) {
+ if (ready) return;
+ await DB.prepare(
+  `CREATE TABLE IF NOT EXISTS video_receipts (
+   number INTEGER NOT NULL, platform TEXT NOT NULL, status TEXT NOT NULL,
+   remote_id TEXT, error TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+   PRIMARY KEY (number, platform))`
+ ).run();
+ ready = true;
+}
+
+export function queueAuthorized(request, env) {
+ const h = request.headers.get("Authorization") || "";
+ return !!env.PUBLISH_KEY && h === "Bearer " + env.PUBLISH_KEY;
+}
+
+async function receipts(env, number) {
+ const q = number
+  ? env.DB.prepare("SELECT number,platform,status,remote_id,error,updated_at FROM video_receipts WHERE number=?").bind(number)
+  : env.DB.prepare("SELECT number,platform,status,remote_id,error,updated_at FROM video_receipts ORDER BY updated_at DESC LIMIT 100");
+ return (await q.all()).results;
+}
+
+export async function handleQueue(request, env, url) {
+ await ensureReceipts(env.DB);
+
+ if (url.pathname === "/api/queue/receipts" && request.method === "GET") {
+  return json({ ok: true, receipts: await receipts(env, Number(url.searchParams.get("number")) || 0) });
+ }
+
+ if (url.pathname !== "/api/queue/publish" || request.method !== "POST") return json({ ok: false, error: "غير موجود" }, 404);
+
+ const number = Number(request.headers.get("x-number"));
+ if (!Number.isInteger(number) || number < 1) return json({ ok: false, error: "x-number مطلوب" }, 400);
+
+ let description = "";
+ try { description = decodeURIComponent(request.headers.get("x-description") || ""); } catch (e) {}
+ description = description.slice(0, 800);
+ const title = description.split("\n")[0].trim() || "أقوال";
+
+ const bytes = await request.arrayBuffer();
+ if (!bytes.byteLength || bytes.byteLength > MAX_REEL_BYTES) return json({ ok: false, error: "حجم الفيديو غير صالح" }, 400);
+
+ const existing = Object.fromEntries((await receipts(env, number)).map(r => [r.platform, r]));
+ const out = {};
+
+ const run = async (platform, fn) => {
+  const prev = existing[platform];
+  if (prev?.status === "ok") { out[platform] = { status: "ok", id: prev.remote_id, skipped: true }; return; }
+  if (prev?.status === "started") { out[platform] = { status: "unverified", note: "محاولة سابقة بلا نتيجة مؤكدة — تحقّق يدويًا قبل أي إعادة" }; return; }
+
+  await env.DB.prepare(
+   "INSERT INTO video_receipts (number,platform,status) VALUES (?,?,'started') ON CONFLICT(number,platform) DO UPDATE SET status='started',error=NULL,updated_at=CURRENT_TIMESTAMP"
+  ).bind(number, platform).run();
+
+  try {
+   const id = String(await fn());
+   await env.DB.prepare("UPDATE video_receipts SET status='ok',remote_id=?,updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform=?").bind(id, number, platform).run();
+   out[platform] = { status: "ok", id };
+  } catch (e) {
+   const msg = String(e.message || e).slice(0, 300);
+   await env.DB.prepare("UPDATE video_receipts SET status='failed',error=?,updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform=?").bind(msg, number, platform).run();
+   out[platform] = { status: "failed", error: msg };
+  }
+ };
+
+ await run("facebook", () => publishReel(env, bytes, description));
+
+ if (await platformEnabled(env, "instagram") && existing.instagram?.status !== "ok") {
+  let staged = null;
+  await run("instagram", async () => {
+   if (!env.MEDIA) throw Error("تخزين R2 غير مفعّل");
+   staged = await stageVideo(env, url.origin, bytes);
+   return await publishVideoToInstagram(env, staged.url, description);
+  });
+  if (staged) await deleteMedia(env, staged.key).catch(() => {});
+ }
+
+ if (await platformEnabled(env, "youtube")) {
+  await run("youtube", () => publishVideoToYouTube(env, bytes, title, description));
+ }
+
+ return json({ ok: true, number, results: out });
+}
