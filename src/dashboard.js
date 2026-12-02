@@ -104,10 +104,7 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <button data-tab="home" class="active" onclick="showTab('home')">الرئيسية</button>
 <button data-tab="create" onclick="showTab('create')">إنشاء</button>
 <button data-tab="drafts" onclick="showTab('drafts')">المسودات</button>
-<button data-tab="blog" onclick="showTab('blog')">المدونة</button>
-<button data-tab="stories" onclick="showTab('stories')">القصص</button>
-<button data-tab="reels" onclick="showTab('reels')">الريلز</button>
-<button data-tab="analytics" onclick="showTab('analytics')">الإحصاءات</button>
+<button data-tab="reels" onclick="showTab('reels')">فيديو</button>
 <button data-tab="settings" onclick="showTab('settings')">الإعدادات</button>
 </div></nav>
 
@@ -194,6 +191,7 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 </div>
 </section>
 
+<div hidden>
 <section id="tab-blog" class="tab">
 <div class="card">
 <h2>مقال للمدونة</h2>
@@ -228,7 +226,9 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <div id="blogPubStatus" class="status"></div>
 </div>
 </section>
+</div>
 
+<div hidden>
 <section id="tab-stories" class="tab">
 <div class="card">
 <h2>قصة بصورة</h2>
@@ -249,6 +249,7 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <p class="muted">القصص لا تدعم نصاً مرافقاً، لذلك تُنشر تلقائياً فقط الصور التي لا تشترط ذكر المصدر (المجال العام). غير ذلك يُتخطى، ويظهر السبب في آخر المحاولات.</p>
 </div>
 </section>
+</div>
 
 <section id="tab-reels" class="tab">
 <div class="card">
@@ -267,6 +268,7 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 </div>
 </section>
 
+<div hidden>
 <section id="tab-analytics" class="tab">
 <div class="card">
 <h2>أداء المنشورات</h2>
@@ -296,14 +298,14 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <div id="anaPosts">—</div>
 </div>
 </section>
+</div>
 
 <section id="tab-settings" class="tab">
 <div class="card">
 <h2>مواعيد النشر التلقائي</h2>
 <p class="muted">بتوقيت القاهرة. اضغط الساعة: مرة = منشور فيسبوك، مرتان (أخضر ✍) = منشور + مقال على المدونة، ثلاث = إلغاء.</p>
 <div class="row" style="margin-top:0">
-<button class="secondary" onclick="setPreset([2,6,10,14,18,22])">6 يومياً</button>
-<button class="secondary" onclick="setPreset([2,6,10,14,18,22],[10,18])">6 + مقالان</button>
+<button class="secondary" onclick="setPreset([8,13,19,22])">4 يومياً (الحالي)</button>
 <button class="secondary" onclick="setPreset([8,14,20])">3 يومياً</button>
 <button class="secondary" onclick="setPreset([12])">1 يومياً</button>
 </div>
@@ -313,6 +315,21 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <div id="hoursStatus" class="status"></div>
 </div>
 
+
+<div class="card">
+<h2>النشر على منصات أخرى</h2>
+<p class="muted">يُنشر مع كل منشور فيسبوك على المنصات المفعّلة.</p>
+<label class="switch"><input type="checkbox" id="pfInstagram" onchange="togglePlatform('instagram')"> إنستغرام <span id="pfInstagramState" class="muted"></span></label>
+<label class="switch"><input type="checkbox" id="pfTelegram" onchange="togglePlatform('telegram')"> قناة تيليجرام <span id="pfTelegramState" class="muted"></span></label>
+<label class="switch"><input type="checkbox" id="pfX" onchange="togglePlatform('x')"> إكس (تويتر) <span id="pfXState" class="muted"></span></label>
+<label class="switch"><input type="checkbox" id="pfYoutube" onchange="togglePlatform('youtube')"> يوتيوب (فيديو) <span id="pfYoutubeState" class="muted"></span> <a id="ytConnect" href="#" style="margin-inline-start:8px">ربط يوتيوب</a></label>
+<label class="switch"><input type="checkbox" id="pfTiktok" onchange="togglePlatform('tiktok')"> تيك توك (فيديو) <span id="pfTiktokState" class="muted"></span> <a id="ttConnect" href="#" style="margin-inline-start:8px">ربط تيك توك</a></label>
+<p class="muted">فيديوهات إكس المجانية محدودة بنحو ١٤٠ ثانية، وفيديوهات تيك توك تُنشر خاصة حتى اعتماد التطبيق. يوتيوب وتيك توك يحتاجان الربط بحسابك أولاً.</p>
+<div id="pfStatus" class="status"></div>
+</div>
+
+
+<details class="card"><summary><b>إعدادات متقدمة</b> (المواضيع والتنبيهات والصور)</summary>
 <div class="card">
 <h2>المواضيع التلقائية</h2>
 <p class="muted">مواضيعك تُستخدم أولاً، ثم القائمة المدمجة (<b id="builtinCount">0</b> موضوعاً).</p>
@@ -332,26 +349,12 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <div id="topicsStatus" class="status"></div>
 <div id="topicsList"></div>
 </div>
-
-<div class="card">
-<h2>النشر على منصات أخرى</h2>
-<p class="muted">مع كل منشور فيسبوك يُنشر تلقائياً على المنصات المفعّلة. كل منصة تحتاج مفاتيحها في Cloudflare (انظر README).</p>
-<label class="switch"><input type="checkbox" id="pfInstagram" onchange="togglePlatform('instagram')"> إنستغرام <span id="pfInstagramState" class="muted"></span></label>
-<label class="switch"><input type="checkbox" id="pfTelegram" onchange="togglePlatform('telegram')"> قناة تيليجرام <span id="pfTelegramState" class="muted"></span></label>
-<label class="switch"><input type="checkbox" id="pfX" onchange="togglePlatform('x')"> إكس (تويتر) <span id="pfXState" class="muted"></span></label>
-<label class="switch"><input type="checkbox" id="pfYoutube" onchange="togglePlatform('youtube')"> يوتيوب (فيديو) <span id="pfYoutubeState" class="muted"></span> <a id="ytConnect" href="#" style="margin-inline-start:8px">ربط يوتيوب</a></label>
-<label class="switch"><input type="checkbox" id="pfTiktok" onchange="togglePlatform('tiktok')"> تيك توك (فيديو) <span id="pfTiktokState" class="muted"></span> <a id="ttConnect" href="#" style="margin-inline-start:8px">ربط تيك توك</a></label>
-<p class="muted">فيديوهات إكس المجانية محدودة بنحو ١٤٠ ثانية، وفيديوهات تيك توك تُنشر خاصة حتى اعتماد التطبيق. يوتيوب وتيك توك يحتاجان الربط بحسابك أولاً.</p>
-<div id="pfStatus" class="status"></div>
-</div>
-
 <div class="card">
 <h2>التنبيهات</h2>
 <p class="muted">رسالة على تيليجرام عند فشل أي نشر تلقائي. تحتاج بوتاً من BotFather ومتغيري <code>TELEGRAM_BOT_TOKEN</code> و<code>TELEGRAM_CHAT_ID</code> في Cloudflare.</p>
 <div id="notifyStatus" class="status"></div>
 <button class="secondary block" style="margin-top:10px" onclick="testNotify()">إرسال تنبيه تجريبي</button>
 </div>
-
 <div class="card">
 <h2>الصور</h2>
 <label class="switch"><input type="checkbox" id="requireImage" onchange="saveRequireImage()"> عدم النشر بدون صورة</label>
@@ -367,6 +370,7 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;margin-top:12px}
 <img id="imageTestPreview" alt="">
 </details>
 </div>
+</details>
 </section>
 
 </main>
