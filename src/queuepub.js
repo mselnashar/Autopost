@@ -7,6 +7,8 @@ import { json, MAX_REEL_BYTES } from "./config.js";
 import { publishReel } from "./facebook.js";
 import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
 import { platformEnabled } from "./platforms.js";
+import { getGoogleToken } from "./blog.js";
+import { getSetting } from "./video.js";
 import { stageVideo, deleteMedia } from "./media.js";
 
 let ready = false;
@@ -39,6 +41,18 @@ export async function handleQueue(request, env, url) {
 
  if (url.pathname === "/api/queue/receipts" && request.method === "GET") {
   return json({ ok: true, receipts: await receipts(env, Number(url.searchParams.get("number")) || 0) });
+ }
+
+ if (url.pathname === "/api/queue/health" && request.method === "GET") {
+  const out = {};
+  try {
+   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({
+    client_id: env.YT_CLIENT_ID, client_secret: env.YT_CLIENT_SECRET, refresh_token: (await getSetting(env, "yt_refresh_token")) || "", grant_type: "refresh_token" }) });
+   const d = await r.json();
+   out.youtube = { ok: !!d.access_token, error: d.error || null };
+  } catch (e) { out.youtube = { ok: false, error: String(e.message).slice(0, 120) }; }
+  try { await getGoogleToken(env); out.blogger = { ok: true }; } catch (e) { out.blogger = { ok: false, error: String(e.message).slice(0, 160) }; }
+  return json({ ok: true, health: out });
  }
 
  if (url.pathname !== "/api/queue/publish" || request.method !== "POST") return json({ ok: false, error: "غير موجود" }, 404);

@@ -15,22 +15,37 @@ import { BLOG_URL, escHtml } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 
 
-const blogConfigured = env =>
- !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REFRESH_TOKEN);
+/* بيانات العميل: GOOGLE_* إن وُجدت وإلا نفس عميل يوتيوب؛ رمز التحديث من D1 (blog_refresh_token) أو GOOGLE_REFRESH_TOKEN */
+const googleClient = env => ({
+ id: env.GOOGLE_CLIENT_ID || env.YT_CLIENT_ID,
+ secret: env.GOOGLE_CLIENT_SECRET || env.YT_CLIENT_SECRET
+});
+
+const blogConfigured = env => { const c = googleClient(env); return !!(c.id && c.secret); };
+
+async function blogRefreshToken(env) {
+ await ensureAutoSchema(env.DB);
+ const r = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='blog_refresh_token'").first();
+ return r?.value || env.GOOGLE_REFRESH_TOKEN || "";
+}
 
 async function getGoogleToken(env) {
  if (!blogConfigured(env)) {
-  throw Error("إعدادات جوجل غير مكتملة (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN)");
+  throw Error("إعدادات جوجل غير مكتملة (عميل جوجل)");
  }
+
+ const refresh = await blogRefreshToken(env);
+ if (!refresh) throw Error("المدونة غير مربوطة بعد (لا يوجد رمز تحديث): افتح رابط ربط بلوجر");
+ const client = googleClient(env);
 
  if (googleToken.value && Date.now() < googleToken.exp) return googleToken.value;
 
  const r = await fetch("https://oauth2.googleapis.com/token", {
   method: "POST",
   body: new URLSearchParams({
-   client_id: env.GOOGLE_CLIENT_ID,
-   client_secret: env.GOOGLE_CLIENT_SECRET,
-   refresh_token: env.GOOGLE_REFRESH_TOKEN,
+   client_id: client.id,
+   client_secret: client.secret,
+   refresh_token: refresh,
    grant_type: "refresh_token"
   })
  });

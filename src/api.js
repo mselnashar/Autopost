@@ -113,7 +113,7 @@ export async function handleRequest(request, env) {
    return new Response("Not Found", { status: 404 });
   }
 
-  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts") && queueAuthorized(request, env)) {
+  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health") && queueAuthorized(request, env)) {
    try {
     return await handleQueue(request, env, url);
    } catch (e) {
@@ -1159,6 +1159,18 @@ async function oauthState(env, provider) {
  return btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
 
+/* رمز مؤقت موقّع بمفتاح النشر: exp.hmac */
+async function tempTokenOk(env, purpose, t) {
+ if (!env.PUBLISH_KEY || !t) return false;
+ const [exp, sig] = String(t).split(".");
+ if (!(Number(exp) > Date.now() / 1000) || !sig) return false;
+ const enc = new TextEncoder();
+ const k = await crypto.subtle.importKey("raw", enc.encode(env.PUBLISH_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+ const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(purpose + ":" + exp)));
+ const hex = [...mac].map(b => b.toString(16).padStart(2, "0")).join("");
+ return hex === sig;
+}
+
 function oauthPage(title, body) {
  return new Response(
   `<!doctype html><html dir=rtl lang=ar><head><meta charset=utf-8><title>${title}</title></head>` +
@@ -1171,18 +1183,38 @@ async function handleOAuth(url, env) {
  const provider = url.pathname.split("/")[2] || "";
  const action = url.pathname.split("/")[3] || "";
 
- if (!["youtube", "tiktok"].includes(provider)) {
+ if (!["youtube", "tiktok", "blogger"].includes(provider)) {
   return new Response("Not Found", { status: 404 });
  }
 
- const redirectUri = url.origin + "/auth/" + provider + "/callback";
+ /* بلوجر يستعمل نفس عنوان العودة المسجّل ليوتيوب (لا حاجة لتغيير إعدادات جوجل) */
+ const redirectUri = url.origin + "/auth/" + (provider === "blogger" ? "youtube" : provider) + "/callback";
 
  if (action === "start") {
-  if (!env.ADMIN_KEY || url.searchParams.get("key") !== env.ADMIN_KEY) {
-   return oauthPage("مرفوض", "مفتاح الإدارة غير صحيح.");
+  const adminOk = !!env.ADMIN_KEY && url.searchParams.get("key") === env.ADMIN_KEY;
+  const tempOk = provider === "blogger" && (await tempTokenOk(env, "blogger-start", url.searchParams.get("t")));
+
+  if (!adminOk && !tempOk) {
+   return oauthPage("مرفوض", "الرابط غير صحيح أو انتهت صلاحيته.");
   }
 
   const state = await oauthState(env, provider);
+
+  if (provider === "blogger") {
+   if (!blogConfigured(env)) return oauthPage("غير مضبوط", "عميل جوجل غير مضبوط.");
+
+   const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+
+   u.searchParams.set("client_id", env.GOOGLE_CLIENT_ID || env.YT_CLIENT_ID);
+   u.searchParams.set("redirect_uri", redirectUri);
+   u.searchParams.set("response_type", "code");
+   u.searchParams.set("scope", "https://www.googleapis.com/auth/blogger");
+   u.searchParams.set("access_type", "offline");
+   u.searchParams.set("prompt", "consent");
+   u.searchParams.set("state", state);
+
+   return Response.redirect(u.toString(), 302);
+  }
 
   if (provider === "youtube") {
    if (!ytConfigured(env)) return oauthPage("يوتيوب غير مضبوط", "أضف YT_CLIENT_ID و YT_CLIENT_SECRET أولاً.");
@@ -1214,7 +1246,39 @@ async function handleOAuth(url, env) {
  }
 
  if (action === "callback") {
-  if (url.searchParams.get("state") !== (await oauthState(env, provider))) {
+  const st = url.searchParams.get("state");
+
+  if (provider === "youtube" && st && st === (await oauthState(env, "blogger"))) {
+   const bcode = url.searchParams.get("code") || "";
+
+   if (!bcode) return oauthPage("لم يكتمل الربط", "لم يصل رمز التفويض: " + (url.searchParams.get("error") || "أُلغي الطلب"));
+
+   try {
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+     method: "POST",
+     headers: { "Content-Type": "application/x-www-form-urlencoded" },
+     body: new URLSearchParams({
+      code: bcode,
+      client_id: env.GOOGLE_CLIENT_ID || env.YT_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET || env.YT_CLIENT_SECRET,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code"
+     })
+    });
+    const d = await r.json().catch(() => ({}));
+
+    if (!r.ok || !d.refresh_token) throw Error(d.error_description || d.error || "لم يصل توكن التحديث");
+
+    await ensureAutoSchema(env.DB);
+    await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('blog_refresh_token',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(d.refresh_token).run();
+
+    return oauthPage("تم ربط بلوجر ✅", "تم حفظ الربط. ارجع للمحادثة.");
+   } catch (e) {
+    return oauthPage("فشل الربط", String(e.message || e).slice(0, 300));
+   }
+  }
+
+  if (st !== (await oauthState(env, provider))) {
    return oauthPage("مرفوض", "حالة OAuth غير صحيحة.");
   }
 
