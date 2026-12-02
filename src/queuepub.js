@@ -67,6 +67,19 @@ export async function handleQueue(request, env, url) {
   return json({ http: r.status, id: d.id, status: d.status, title: d.title, url: d.url, labels: d.labels, contentLen: (d.content || "").length, head: (d.content || "").slice(0, 400), error: d.error?.message });
  }
 
+ /* تصحيح عنوان مقال التجربة فقط */
+ if (url.pathname === "/api/queue/blog-title" && request.method === "POST") {
+  const id = request.headers.get("x-id") || "";
+  let title = "";
+  try { title = decodeURIComponent(request.headers.get("x-title") || ""); } catch (e) {}
+  if (id !== "7480549929146934400" || !title) return json({ ok: false, error: "مسموح فقط بمقال التجربة" }, 403);
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${id}`, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ title }) });
+  const d = await r.json();
+  return json({ http: r.status, title: d.title, url: d.url, error: d.error?.message });
+ }
+
  /* توليد بدون نشر لفحص الجودة */
  if (url.pathname === "/api/queue/blog-dry" && request.method === "POST") {
   let topic = "";
