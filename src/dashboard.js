@@ -48,7 +48,7 @@ body.locked .top,body.locked .tabs,body.locked main{display:none}
 #loginView{display:none}
 body.locked #loginView{display:flex}
 #loginView{position:fixed;inset:0;z-index:20;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:24px;background:linear-gradient(160deg,#14958a,#0b5d56);color:#fff;text-align:center}
-#loginView .logo{width:88px;height:88px;border-radius:24px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;margin-bottom:18px}
+#loginView .logo{width:112px;height:112px;border-radius:50%;box-shadow:0 6px 24px rgba(0,0,0,.35);margin-bottom:18px}
 #loginView h1{margin:0 0 6px;font-size:26px}
 #loginView p{margin:0 0 26px;opacity:.85;font-size:15px}
 #loginView .box{width:100%;max-width:340px}
@@ -118,7 +118,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 <body class="locked">
 
 <div id="loginView">
-<div class="logo">أقوال</div>
+<img class="logo" src="/logo.png" alt="أقوال">
 <h1>لوحة أقوال</h1>
 <p>أدخل مفتاح الإدارة للمتابعة</p>
 <form class="box" onsubmit="doLogin();return false">

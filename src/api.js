@@ -29,13 +29,14 @@ import { platformsStatus, publishExtraPlatforms, platformEnabled } from "./platf
 import { publishVideoPlatforms, videoPlatformsStatus, getSetting, setSetting, ytConfigured, ttConfigured } from "./video.js";
 import { stageVideo, serveMedia, deleteMedia } from "./media.js";
 import { html } from "./dashboard.js";
-import { I512_B64, I192_B64, I180_B64 } from "./icons.js";
+import { I512_B64, I192_B64, I180_B64, LOGIN_B64 } from "./icons.js";
 import { TERMS_HTML, PRIVACY_HTML } from "./legal.js";
 
 const ICON_ROUTES = {
  "/icon-192.png": I192_B64,
  "/icon-512.png": I512_B64,
- "/apple-touch-icon.png": I180_B64
+ "/apple-touch-icon.png": I180_B64,
+ "/logo.png": LOGIN_B64
 };
 
 /* عامل الخدمة: يجعل التطبيق قابلاً للتثبيت فقط. لا يخزّن أي بيانات ولا يعترض الـ API. */
