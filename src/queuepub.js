@@ -7,7 +7,9 @@ import { json, MAX_REEL_BYTES } from "./config.js";
 import { publishReel } from "./facebook.js";
 import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
 import { platformEnabled } from "./platforms.js";
-import { getGoogleToken } from "./blog.js";
+import { getGoogleToken, buildBlogHtml, publishBlogPost } from "./blog.js";
+import { generateArticle } from "./generation.js";
+import { findTopicImage } from "./images.js";
 import { getSetting } from "./video.js";
 import { stageVideo, deleteMedia } from "./media.js";
 
@@ -53,6 +55,23 @@ export async function handleQueue(request, env, url) {
   } catch (e) { out.youtube = { ok: false, error: String(e.message).slice(0, 120) }; }
   try { await getGoogleToken(env); out.blogger = { ok: true }; } catch (e) { out.blogger = { ok: false, error: String(e.message).slice(0, 160) }; }
   return json({ ok: true, health: out });
+ }
+
+ /* مقال تجريبي واحد فقط على بلوجر (لا مشاركة على فيسبوك) */
+ if (url.pathname === "/api/queue/blog-test" && request.method === "POST") {
+  const done = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='blog_test_done'").first();
+  if (done?.value) return json({ ok: false, error: "تم نشر المقال التجريبي مسبقًا: " + done.value }, 409);
+  let topic = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); } catch (e) {}
+  topic = topic.slice(0, 120);
+  if (!topic) return json({ ok: false, error: "x-topic مطلوب" }, 400);
+  const category = "عام";
+  const article = await generateArticle(env, topic, category);
+  let image = null;
+  try { image = await findTopicImage(env, topic); } catch (e) {}
+  const blog = await publishBlogPost(env, { title: article.title, html: buildBlogHtml(article.body, image), labels: ["ALL", category] });
+  await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('blog_test_done',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(blog.url).run();
+  return json({ ok: true, title: article.title, url: blog.url, image: image ? { page: image.page, author: image.author, license: image.license } : null });
  }
 
  if (url.pathname !== "/api/queue/publish" || request.method !== "POST") return json({ ok: false, error: "غير موجود" }, 404);

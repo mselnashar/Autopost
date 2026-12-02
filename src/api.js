@@ -113,7 +113,7 @@ export async function handleRequest(request, env) {
    return new Response("Not Found", { status: 404 });
   }
 
-  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health") && queueAuthorized(request, env)) {
+  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health" || url.pathname === "/api/queue/blog-test") && queueAuthorized(request, env)) {
    try {
     return await handleQueue(request, env, url);
    } catch (e) {
