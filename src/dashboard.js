@@ -90,6 +90,9 @@ details.card summary{margin:0;color:var(--t);font-size:16px}
 .chip{display:inline-block;background:#fff;color:var(--t);border-radius:8px;padding:2px 8px;margin:2px;font-size:12px}
 .chip.sch{background:#fef3c7;color:#92400e}
 .chip.pub{background:#dcfce7;color:var(--ok)}
+label.filebtn{display:flex;align-items:center;justify-content:center;min-height:48px;margin:0;background:var(--s);color:var(--t);font-size:15px;font-weight:600;border-radius:12px;cursor:pointer;border:1px dashed #d6d3d1}
+.filein{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.filein:focus-visible+*,.filebtn:focus-within{outline:2px solid var(--p)}
 #imageTestPreview{display:none;width:100%;border-radius:12px;margin-top:10px}
 </style>
 </head>
@@ -262,8 +265,9 @@ details.card summary{margin:0;color:var(--t);font-size:16px}
 <div class="card">
 <h2>نشر ريلز</h2>
 <p class="muted">فيديو رأسي 9:16، يفضّل mp4، بدقة 540p فأعلى. الحد الأقصى 60 ميغابايت.</p>
-<label>ملف الفيديو</label>
-<input id="reelFile" type="file" accept="video/*" onchange="reelPick()">
+<label for="reelFile">ملف الفيديو</label>
+<label for="reelFile" class="filebtn">اختر الفيديو</label>
+<input id="reelFile" class="filein" type="file" accept="video/*" onchange="reelPick()">
 <div id="reelInfo" class="muted"></div>
 <label>الوصف (حتى 800 حرف)</label>
 <textarea id="reelCaption" maxlength="800" style="min-height:110px" placeholder="وصف الريلز مع الوسوم"></textarea>
