@@ -57,6 +57,16 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, health: out });
  }
 
+ /* قراءة مقال من بلوجر (للتشخيص) */
+ if (url.pathname === "/api/queue/blog-get" && request.method === "GET") {
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const path = url.searchParams.get("path") || "";
+  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/bypath?path=${encodeURIComponent(path)}`, { headers: { Authorization: "Bearer " + t } });
+  const d = await r.json();
+  return json({ http: r.status, id: d.id, status: d.status, title: d.title, url: d.url, labels: d.labels, contentLen: (d.content || "").length, head: (d.content || "").slice(0, 400), error: d.error?.message });
+ }
+
  /* توليد بدون نشر لفحص الجودة */
  if (url.pathname === "/api/queue/blog-dry" && request.method === "POST") {
   let topic = "";
