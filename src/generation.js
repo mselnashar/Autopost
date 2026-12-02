@@ -206,7 +206,44 @@ async function generateArticle(env, topic, category) {
   throw Error("المقال المولّد قصير جداً، أعد المحاولة");
  }
 
- return { title, body };
+ const proof = await proofreadArticleHead(env, topic, title, body);
+
+ return { title: proof.title, body: proof.body, proofread: proof.changed };
+}
+
+/* مراجعة لغوية آلية للعنوان وأول فقرة قبل النشر: تصحح الإملاء والأخطاء المطبعية فقط، وأي رد غير منطقي يُهمل ويبقى الأصل */
+async function proofreadArticleHead(env, topic, title, body) {
+ try {
+  const m = body.match(/<p>([\s\S]*?)<\/p>/i);
+  const lead = m ? m[1] : "";
+  const leadPlain = !/[<>]/.test(lead);
+
+  const out = await geminiText(
+   env,
+   "أنت مدقق لغوي عربي محترف. تصحح الأخطاء الإملائية والمطبعية والنحوية الواضحة فقط ولا تغيّر المعنى ولا تضيف معلومات.",
+   `الموضوع: ${topic}\nTITLE: ${title}\nLEAD: ${leadPlain ? lead : ""}\n\n` +
+   `أعد السطرين بعد التصحيح بنفس الصيغة تمامًا (TITLE: ثم LEAD:) دون أي شرح. ` +
+   `إذا كان العنوان لا يتعلق بالموضوع أو فيه كلمة غير مفهومة فأصلحه بأقرب صياغة سليمة. لا تضف علامات HTML.`,
+   800, 0.1
+  );
+
+  const t = (out.match(/^\s*TITLE:\s*(.+)$/mi)?.[1] || "").replace(/<[^>]*>/g, "").trim();
+  const l = (out.match(/^\s*LEAD:\s*([\s\S]+)$/mi)?.[1] || "").replace(/<[^>]*>/g, "").trim();
+  const ok = (a, b) => a && b && a.length >= b.length * 0.7 && a.length <= b.length * 1.3;
+  let newTitle = title, newBody = body, changed = false;
+
+  if (t && ok(t, title) && t.length <= 120 && t !== title) { newTitle = t; changed = true; }
+
+  if (leadPlain && l && ok(l, lead) && l !== lead && m) {
+   newBody = body.replace(m[0], "<p>" + l + "</p>");
+   changed = true;
+  }
+
+  return { title: newTitle, body: newBody, changed };
+ } catch (e) {
+  console.log("proofread:", e.message);
+  return { title, body, changed: false };
+ }
 }
 
 export { generateAutoContent, cleanArticleHtml, generateArticle };

@@ -57,6 +57,14 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, health: out });
  }
 
+ /* توليد بدون نشر لفحص الجودة */
+ if (url.pathname === "/api/queue/blog-dry" && request.method === "POST") {
+  let topic = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); } catch (e) {}
+  const a = await generateArticle(env, topic.slice(0, 120), "عام");
+  return json({ ok: true, title: a.title, proofread: a.proofread, lead: a.body.replace(/<[^>]*>/g, " ").slice(0, 300) });
+ }
+
  /* مقال تجريبي واحد فقط على بلوجر (لا مشاركة على فيسبوك) */
  if (url.pathname === "/api/queue/blog-test" && request.method === "POST") {
   const done = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='blog_test_done'").first();
