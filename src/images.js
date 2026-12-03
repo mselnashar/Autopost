@@ -146,6 +146,8 @@ async function searchCommons(query) {
    if (!licenseOk(license)) return null;
 
    return {
+    title: String(p.title || "").replace(/^File:/, "").slice(0, 140),
+    desc: cleanHtml(meta.ImageDescription?.value).slice(0, 160),
     url: i.thumburl,
     page: i.descriptionurl,
     author: cleanHtml(meta.Artist?.value).slice(0, 120),
@@ -158,7 +160,7 @@ async function searchCommons(query) {
 }
 
 /* يرجع صورة دائماً أو يرمي خطأ. حد أقصى بحثان، ثم الصور الاحتياطية */
-async function findTopicImage(env, topic, { postId = null, skip = [], context = "" } = {}) {
+async function findTopicImage(env, topic, { postId = null, skip = [], context = "", hint = "" } = {}) {
  const t0 = Date.now();
  await ensureAutoSchema(env.DB);
 
@@ -171,16 +173,37 @@ async function findTopicImage(env, topic, { postId = null, skip = [], context = 
  try {
   topicEn = await topicToEnglish(env, topic, context);
   const queries = [...new Set([
+   hint,
    topicEn,
    topicEn.split(/\s+/).slice(0, 2).join(" "),
    topic
-  ].filter(Boolean))].slice(0, 3);
+  ].filter(Boolean))].slice(0, 4);
 
-  for (let i = 0; i < queries.length && !image; i++) {
+  /* نجمع مرشحين من كل الاستعلامات ثم يختار Gemini الأنسب للموضوع من عناوين الملفات */
+  const pool = [];
+  for (let i = 0; i < queries.length; i++) {
    if (i) await sleep(250);
-   const list = (await searchCommons(queries[i])).filter(x => !skip.includes(x.url));
+   const list = (await searchCommons(queries[i])).filter(x => !skip.includes(x.url) && !pool.some(p => p.url === x.url));
    found += list.length;
-   image = list[0] || null;
+   pool.push(...list.slice(0, 8));
+   if (pool.length >= 14) break;
+  }
+  image = pool[0] || null;
+  if (pool.length > 1 && env.GEMINI_API_KEY) {
+   try {
+    const cand = pool.slice(0, 16);
+    const d = await callGemini(env, {
+     contents: [{ role: "user", parts: [{ text:
+      "Topic (Arabic): " + topic + (topicEn ? "\nEnglish: " + topicEn : "") + (hint ? "\nBest search phrase: " + hint : "") +
+      "\n\nPick the ONE Wikimedia Commons image that best illustrates this topic for an article header (prefer a portrait/painting/photo of the exact person, place or object; reject unrelated, modern military/news photos, close-ups of objects, logos). " +
+      "Reply with only the number, or -1 if none is relevant.\n\n" +
+      cand.map((c, i) => i + ": " + c.title + (c.desc ? " | " + c.desc : "")).join("\n") }] }],
+     generationConfig: { temperature: 0, maxOutputTokens: 20 }
+    }, { attempts: 1 });
+    const n = parseInt(((d.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("")).match(/-?\d+/)?.[0], 10);
+    if (Number.isInteger(n) && n >= 0 && n < cand.length) image = cand[n];
+    else if (n === -1) image = null;
+   } catch (e) { console.log("image pick:", e.message); }
   }
  } catch (e) {
   error = String(e.message || e);

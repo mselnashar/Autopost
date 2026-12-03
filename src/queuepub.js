@@ -121,6 +121,26 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, words: a.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, h2: (a.body.match(/<h2>/g) || []).length, title: a.title, proofread: a.proofread, lead: a.body.replace(/<[^>]*>/g, " ").slice(0, 300) });
  }
 
+ /* استبدال صورة مقال موجود فقط (الصورة والمصدر) */
+ if (url.pathname === "/api/queue/blog-reimage" && request.method === "POST") {
+  const id = request.headers.get("x-id") || "";
+  if (!/^\d+$/.test(id)) return json({ ok: false, error: "x-id غير صحيح" }, 400);
+  let topic = "", hint = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); hint = decodeURIComponent(request.headers.get("x-hint") || ""); } catch (e) {}
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${id}`;
+  const old = await (await fetch(base, { headers: { Authorization: "Bearer " + t } })).json();
+  if (!old.id) return json({ ok: false, error: "المقال غير موجود" }, 404);
+  const image = await findTopicImage(env, topic || old.title, { hint });
+  const c0 = old.content || "";
+  const stripped = c0.replace(/^\s*<div style="text-align:center"><img [^>]*><\/div>\s*/, "").replace(/\s*<p><small>📷[\s\S]*?<\/small><\/p>/, "");
+  const html = buildBlogHtml(stripped.replace(/\s*<p>تابعنا على فيسبوك:[\s\S]*$/, ""), image);
+  const r = await fetch(base, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ content: html }) });
+  const d = await r.json();
+  return json({ http: r.status, id, title: old.title, hadImage: c0.includes("<img"), image: image.url.split("/").pop().slice(0, 90), page: image.page, error: d.error?.message });
+ }
+
  /* إعادة كتابة مقال قديم في مكانه (نفس الرابط والتسميات) مع حفظ نسخة قديمة في D1 */
  if (url.pathname === "/api/queue/blog-rewrite" && request.method === "POST") {
   const id = request.headers.get("x-id") || "";
