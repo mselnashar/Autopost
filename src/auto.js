@@ -442,13 +442,23 @@ async function topUpTopicsIfNeeded(env) {
 
   const have = new Set(((await env.DB.prepare("SELECT topic FROM custom_topics").all()).results || []).map(r => r.topic));
   const usedAll = new Set(((await env.DB.prepare("SELECT topic FROM auto_topics").all()).results || []).map(r => r.topic));
+  const schedAll = ((await env.DB.prepare("SELECT topic FROM posts WHERE status='scheduled' AND topic IS NOT NULL AND topic<>''").all()).results || []).map(r => r.topic);
+
+  /* قائمة ممنوعة + فحص تشابه على مستوى الكلمات المفتاحية لمنع تكرار نفس الموضوع بصياغة مختلفة */
+  const forbidden = [...new Set([...have, ...usedAll, ...schedAll])].slice(0, 90);
+  const STOP = new Set(["مصر","العالم","التاريخ","تاريخ","كيف","لماذا","ماذا","الذي","التي","فى","في","من","على","عن","بين","بعد","قبل","أول","أكبر","حين","كان","هو","هي","قصة","سر","أصل","القدماء","القديم","الحديث","الحديثة","الذين","هذه","هذا","ذلك","حول","خلال","عندما","بسبب","دون"]);
+  const toks = x => String(x).replace(/[^\u0621-\u064Aa-zA-Z0-9\s]/g, " ").split(/\s+/).filter(w => w.length >= 4 && !STOP.has(w));
+  const blocked = new Set(forbidden.flatMap(toks));
 
   let added = 0;
 
   for (let b = 0; b < TOPUP_BATCHES && added < TOPUP_MAX; b++) {
    const prompt =
-    "أنت محرر محتوى لصفحة عربية تهتم بالتاريخ والثقافة والعلوم. اقترح " + TOPUP_BATCH + " موضوعاً جديداً ومتنوعاً لمنشورات قصيرة، بصيغة سؤال أو عنوان جذاب من 5 إلى 12 كلمة، بشرط الدقة وعدم التكرار.\n" +
+    "أنت محرر محتوى لصفحة عربية تهتم بالتاريخ والثقافة والعلوم. اقترح " + TOPUP_BATCH + " موضوعاً جديداً لمنشورات قصيرة، بصيغة سؤال أو عنوان من 5 إلى 12 كلمة.\n" +
+    "شروط إلزامية: اعتمد فقط على أحداث وشخصيات وأماكن وحقائق موثقة ومعروفة، ولا تخترع قصصاً أو أرقاماً أو تفاصيل غير مؤكدة.\n" +
     "اختر لكل موضوع تصنيفاً من هذه القائمة فقط: " + cats.slice(0, 12).join("، ") + "\n" +
+    "ممنوع الاقتراب من أي موضوع في هذه القائمة، ولو بصياغة مختلفة أو بكلمات مرادفة:\n" +
+    forbidden.slice(0, 60).map(t => "- " + t).join("\n") + "\n" +
     "أخرج كل موضوع في سطر واحد بالصيغة: التصنيف|الموضوع\n" +
     "بدون ترقيم ولا شرح ولا أي نص إضافي.";
 
@@ -466,6 +476,7 @@ async function topUpTopicsIfNeeded(env) {
     const topic = String(line.slice(i + 1)).replace(/^[-*\d.\s]+/, "").trim().slice(0, 120);
 
     if (topic.length < 8 || have.has(topic) || usedAll.has(topic)) continue;
+    if (toks(topic).some(w => blocked.has(w))) continue;
 
     const r = await env.DB.prepare("INSERT OR IGNORE INTO custom_topics (category,topic) VALUES (?,?)")
      .bind(cats.includes(cat) ? cat : cats[0], topic).run();
