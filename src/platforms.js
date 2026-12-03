@@ -19,7 +19,7 @@ const DEFAULT_PAGE_ID = "282216368809712";
 /* كل منصة خلف مفتاح تفعيل في auto_settings (platform_*) ومفاتيحها السرية في Cloudflare.
    فشل أي منصة إضافية لا يؤثر على نشر فيسبوك أبداً. */
 
-import { GRAPH_VERSION, pageId } from "./config.js";
+import { GRAPH_VERSION, pageId, sleep } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 import { fetchWikiImage } from "./images.js";
 
@@ -81,6 +81,21 @@ async function publishToInstagram(env, content, image) {
  const md = await mk.json();
 
  if (!mk.ok || !md.id) throw Error(md.error?.message || "فشل إنشاء وسيط إنستغرام");
+
+ /* انتظار معالجة الحاوية قبل النشر — النشر الفوري يرجع Media ID is not available */
+ let ready = false;
+
+ for (let i = 0; i < 10 && !ready; i++) {
+  await sleep(3000);
+
+  const st = await fetch(
+   `${base}/${md.id}?fields=status_code&access_token=${encodeURIComponent(token)}`
+  );
+  const sd = await st.json().catch(() => ({}));
+
+  if (sd.status_code === "FINISHED") ready = true;
+  if (sd.status_code === "ERROR") throw Error("إنستغرام رفض معالجة الصورة");
+ }
 
  const pub = await fetch(
   `${base}/${ig}/media_publish`,
