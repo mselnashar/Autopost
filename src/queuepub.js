@@ -383,6 +383,47 @@ export async function handleQueue(request, env, url) {
  }
 
  /* فيسبوك: قراءة/مسح عنصر فيديو برقمه (توكن الصفحة سري في الوركر) */
+ /* توليد منشور مجدول من موضوع (تعبئة الكيو) — محمي بمفتاح النشر، لا ينشر أي شيء */
+ if (url.pathname === "/api/queue/gen-scheduled" && request.method === "POST") {
+  await ensureAutoSchema(env.DB);
+  let topic = "", category = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); category = decodeURIComponent(request.headers.get("x-category") || ""); } catch (e) {}
+  topic = topic.slice(0, 160);
+  category = category.slice(0, 60) || "الثقافة والعلوم";
+  const at = request.headers.get("x-at") || "";
+  const withImage = request.headers.get("x-image") === "1";
+  if (!topic) return json({ ok: false, error: "x-topic مطلوب" }, 400);
+  const when = new Date(at);
+  if (!at || isNaN(when.getTime())) return json({ ok: false, error: "x-at مطلوب ISO" }, 400);
+  const dup = await env.DB.prepare("SELECT id FROM posts WHERE status='scheduled' AND scheduled_at=?").bind(when.toISOString()).first();
+  if (dup) return json({ ok: false, error: "الموعد محجوز", id: dup.id }, 409);
+  const content = stripMd(await generateAutoContent(env, topic, category));
+  let image = null, imageError = null;
+  if (withImage) {
+   try { image = await findTopicImage(env, topic); } catch (e) { imageError = String(e.message || e).slice(0, 200); }
+  }
+  const saved = await env.DB.prepare(
+   "INSERT INTO posts (content,post_type,status,scheduled_at,image_url,image_page,image_author,image_license) VALUES (?,?,'scheduled',?,?,?,?,?)"
+  ).bind(content, category, when.toISOString(), image?.url || null, image?.page || null, image?.author || null, image?.license || null).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO auto_topics (topic,category) VALUES (?,?)").bind(topic, category).run();
+  return json({ ok: true, id: saved.meta.last_row_id, at: when.toISOString(), topic, title: topicFromContent(content), len: content.length, image: image?.url || null, imageError });
+ }
+
+ /* جلب صورة لمنشور مجدول موجود (بعد التوليد) */
+ if (url.pathname === "/api/queue/set-image" && request.method === "POST") {
+  await ensureAutoSchema(env.DB);
+  const pid = Number(request.headers.get("x-post-id")) || 0;
+  if (!pid) return json({ ok: false, error: "x-post-id مطلوب" }, 400);
+  const p = await env.DB.prepare("SELECT id,content,post_type,image_url FROM posts WHERE id=?").bind(pid).first();
+  if (!p) return json({ ok: false, error: "المنشور غير موجود" }, 404);
+  if (p.image_url) return json({ ok: true, id: pid, image: p.image_url, already: true });
+  const topic = topicFromContent(String(p.content || ""));
+  let image = null;
+  try { image = await findTopicImage(env, topic, { postId: pid }); } catch (e) { return json({ ok: false, error: String(e.message || e).slice(0, 200) }, 502); }
+  await env.DB.prepare("UPDATE posts SET image_url=?,image_page=?,image_author=?,image_license=? WHERE id=?").bind(image?.url || null, image?.page || null, image?.author || null, image?.license || null, pid).run();
+  return json({ ok: true, id: pid, topic, image: image?.url || null, page: image?.page || null, license: image?.license || null });
+ }
+
  if (url.pathname === "/api/queue/fb-debug" && (request.method === "GET" || request.method === "DELETE")) {
   const fid = url.searchParams.get("id") || "";
   if (!/^\d+$/.test(fid)) return json({ ok: false, error: "id غير صحيح" }, 400);
