@@ -90,4 +90,63 @@ async function renderCard(assets, { title, summary, category, photoBytes, photoM
  return r.render().asPng();
 }
 
-export { renderCard, buildSvg };
+export { renderCard, buildSvg, renderLogo, imgSize };
+
+/* أبعاد صورة من بايتاتها (PNG أو JPEG) */
+function imgSize(bytes, mime) {
+ const u = new Uint8Array(bytes);
+ const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+
+ if (mime === "image/png" && u.length > 24) {
+  return { w: dv.getUint32(16), h: dv.getUint32(20) };
+ }
+
+ let i = 2;
+
+ while (i + 9 < u.length) {
+  if (u[i] !== 0xff) { i++; continue; }
+
+  const m = u[i + 1];
+
+  if (m === 0xd8 || m === 0x01) { i += 2; continue; }
+  if (m === 0xda) break;
+
+  if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+   return { h: dv.getUint16(i + 5), w: dv.getUint16(i + 7) };
+  }
+
+  i += 2 + dv.getUint16(i + 2);
+ }
+
+ return { w: 1280, h: 960 };
+}
+
+/* صورة المقال كما هي + شعار أقوال فقط في الزاوية (لإنستغرام) */
+function buildLogoSvg({ w, h, photo, logo }) {
+ const size = Math.round(Math.min(Math.max(w * 0.14, 90), 240));
+ const pad = Math.round(w * 0.03);
+ const cx = w - pad - size / 2;
+ const cy = pad + size / 2;
+
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+<image width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" href="data:${photo.mime};base64,${photo.b64}"/>
+<circle cx="${cx}" cy="${cy}" r="${size / 2 + 10}" fill="#0a1830" opacity="0.55"/>
+<image x="${cx - size / 2}" y="${cy - size / 2}" width="${size}" height="${size}" href="data:image/png;base64,${logo}"/>
+<circle cx="${cx}" cy="${cy}" r="${size / 2 + 4}" fill="none" stroke="#c9a45c" stroke-width="${Math.max(2, Math.round(size * 0.03))}"/>
+</svg>`;
+}
+
+async function renderLogo(assets, { photoBytes, photoMime }) {
+ if (!ready) ready = initWasm(assets.wasm).catch(e => { ready = null; throw e; });
+ await ready;
+
+ const { w, h } = imgSize(photoBytes, photoMime);
+ const svg = buildLogoSvg({
+  w, h,
+  photo: { mime: photoMime || "image/jpeg", b64: b64(photoBytes) },
+  logo: b64(assets.logo)
+ });
+ const r = new Resvg(svg, { fitTo: { mode: "original" } });
+
+ return r.render().asPng();
+}

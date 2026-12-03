@@ -5,7 +5,7 @@ import amiriBold from "./assets/amiri-bold.ttf";
 import tajawalReg from "./assets/tajawal-regular.ttf";
 import tajawalBold from "./assets/tajawal-bold.ttf";
 import logo from "./assets/logo.png";
-import { renderCard } from "./card.js";
+import { renderCard, renderLogo } from "./card.js";
 import { stripMd } from "./config.js";
 import { fetchWikiImage } from "./images.js";
 import { normalizeBlogLabels } from "./blog.js";
@@ -53,4 +53,24 @@ async function withCard(env, image, { title, content, category }) {
  }
 }
 
-export { withCard, summaryFrom };
+/* نسخة إنستغرام: صورة المقال كما هي + الشعار فقط (بلا بطاقة مصممة) */
+async function withLogo(env, image) {
+ if (!image?.url || !env.MEDIA) return image;
+ try {
+  const res = await fetchWikiImage(image.url);
+  const blob = await res.blob();
+  if (!blob.type.startsWith("image/") || blob.size > 8 * 1024 * 1024) return image;
+  const png = await renderLogo(
+   { wasm, logo },
+   { photoBytes: new Uint8Array(await blob.arrayBuffer()), photoMime: blob.type }
+  );
+  const key = "logo-" + crypto.randomUUID() + ".png";
+  await env.MEDIA.put(key, png, { httpMetadata: { contentType: "image/png" } });
+  return { ...image, url: ORIGIN + "/media/" + key, bytes: png, logoOnly: true };
+ } catch (e) {
+  console.log("logo:", e.message);
+  return image;
+ }
+}
+
+export { withCard, withLogo, summaryFrom };

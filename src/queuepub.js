@@ -147,8 +147,10 @@ export async function handleQueue(request, env, url) {
   let topic = "", category = "", summary = "";
   try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); category = decodeURIComponent(request.headers.get("x-category") || ""); summary = decodeURIComponent(request.headers.get("x-summary") || ""); } catch (e) {}
   const image = await findTopicImage(env, topic);
-  const { withCard } = await import("./cardgen.js");
-  const out = await withCard(env, image, { title: topic, content: summary, category });
+  const { withCard, withLogo } = await import("./cardgen.js");
+  const out = request.headers.get("x-logo") === "1"
+   ? await withLogo(env, image)
+   : await withCard(env, image, { title: topic, content: summary, category });
   let fb = null;
   if (request.headers.get("x-fbtest") === "1" && out.card) {
    try { const { uploadPhoto } = await import("./facebook.js"); fb = await uploadPhoto(env, "اختبار بطاقة (غير منشور)", { ...out, unpublished: true }); } catch (e) { fb = "ERR: " + e.message; }

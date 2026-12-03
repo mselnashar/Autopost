@@ -20,7 +20,7 @@ import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { publishPost, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify } from "./notify.js";
 import { publishExtraPlatforms } from "./platforms.js";
-import { withCard } from "./cardgen.js";
+import { withCard, withLogo } from "./cardgen.js";
 
 /* ---------- اختيار موضوع النشر التلقائي ---------- */
 
@@ -213,12 +213,13 @@ async function runAutomaticPost(env, scheduledTime) {
    return;
   }
 
-  /* النشر */
+  /* النشر: فيسبوك بالبطاقة المصممة، والمنصات الإضافية بالصورة الأصلية مع الشعار */
   const pubImage = await withCard(env, image, { title: cardTitle, content, category });
+  const logoImage = await withLogo(env, image);
   const fbId = await publishPost(env, content, pubImage);
 
   /* المنصات الإضافية المفعّلة — فشلها لا يؤثر على المنشور */
-  const extras = await publishExtraPlatforms(env, content, pubImage);
+  const extras = await publishExtraPlatforms(env, content, logoImage);
 
   /* تحديث حالة المنشور */
   await env.DB.prepare(
@@ -325,9 +326,10 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
   }
 
   const pubImage = await withCard(env, image, { title: topicFromContent(content), content, category: p.post_type });
+  const logoImage = await withLogo(env, image);
   const fb = await publishPost(env, content, pubImage);
 
-  const extras = await publishExtraPlatforms(env, content, pubImage);
+  const extras = await publishExtraPlatforms(env, content, logoImage);
 
   await env.DB.prepare(
    "UPDATE posts SET status='published',facebook_post_id=?,published_at=CURRENT_TIMESTAMP,scheduled_at=NULL,content=? WHERE id=?"
