@@ -12,6 +12,7 @@
  *   require_image       (الافتراضي 1) لا يُنشر أي منشور بدون صورة
  */
 import { ensureAutoSchema } from "./db.js";
+import { stripMd } from "./config.js";
 import { callGemini, geminiText } from "./gemini.js";
 import { topPerformers } from "./analytics.js";
 
@@ -156,7 +157,7 @@ ${topNotes || "لا توجد بيانات أداء بعد"}
 
  if (!result) throw Error("Gemini لم يرجع محتوى");
 
- return result;
+ return stripMd(result);
 }
 
 
@@ -208,7 +209,7 @@ async function generateArticle(env, topic, category, source = "") {
 
  const proof = await proofreadArticleHead(env, topic, title, body);
 
- return { title: proof.title, body: proof.body, proofread: proof.changed };
+ return { title: stripMd(proof.title), body: proof.body, proofread: proof.changed };
 }
 
 /* مراجعة لغوية آلية للعنوان وأول فقرة قبل النشر: تصحح الإملاء والأخطاء المطبعية فقط، وأي رد غير منطقي يُهمل ويبقى الأصل */

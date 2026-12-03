@@ -117,8 +117,19 @@ function topicFromContent(content) {
 const escHtml = v => String(v || "").replace(/[&<>"]/g, c =>
  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+/* إزالة أي تنسيق Markdown من نص النشر — فيسبوك وإنستغرام يعرضانه كنص عادي */
+function stripMd(text) {
+ return String(text || "")
+  .replace(/\*\*([^*]+)\*\*/g, "$1")
+  .replace(/__([^_]+)__/g, "$1")
+  .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,،!؟?:])/gm, "$1$2")
+  .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,،!؟?:])/gm, "$1$2")
+  .replace(/^#{1,6}\s+/gm, "")
+  .replace(/`([^`]+)`/g, "$1");
+}
+
 const BLOG_URL = "https://aqwwaal.blogspot.com/";
 
 const MAX_REEL_BYTES = 60 * 1024 * 1024;
 
-export { DEFAULT_PAGE_ID, GRAPH_VERSION, DEFAULT_GEMINI_MODEL, DEFAULT_FALLBACK_MODEL, DEFAULT_HOURS, TOPICS, BLOG_URL, MAX_REEL_BYTES, json, pageId, sleep, cleanHtml, topicFromContent, escHtml };
+export { DEFAULT_PAGE_ID, GRAPH_VERSION, DEFAULT_GEMINI_MODEL, DEFAULT_FALLBACK_MODEL, DEFAULT_HOURS, TOPICS, BLOG_URL, MAX_REEL_BYTES, json, pageId, sleep, cleanHtml, topicFromContent, escHtml, stripMd };

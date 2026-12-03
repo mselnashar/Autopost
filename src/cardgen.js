@@ -6,6 +6,7 @@ import tajawalReg from "./assets/tajawal-regular.ttf";
 import tajawalBold from "./assets/tajawal-bold.ttf";
 import logo from "./assets/logo.png";
 import { renderCard } from "./card.js";
+import { stripMd } from "./config.js";
 import { fetchWikiImage } from "./images.js";
 import { normalizeBlogLabels } from "./blog.js";
 
@@ -15,7 +16,7 @@ function summaryFrom(content, title) {
  const lines = String(content || "")
   .replace(/https?:\/\/\S+/g, " ")
   .split("\n")
-  .map(x => x.replace(/[#@][^\s]+/g, " ").replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, " ").replace(/\s+/g, " ").trim())
+  .map(x => x.replace(/[*_`]/g, " ").replace(/[#@][^\s]+/g, " ").replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, " ").replace(/\s+/g, " ").trim())
   .filter(x => x.length > 12 && !x.startsWith("اقرأ المقال") && x !== title);
  let s = lines[0] || "";
  if (s.length > 130) {
@@ -36,7 +37,7 @@ async function withCard(env, image, { title, content, category }) {
   const png = await renderCard(
    { wasm, fonts: [amiriBold, tajawalReg, tajawalBold], logo },
    {
-    title: String(title || "").slice(0, 110),
+    title: stripMd(title).slice(0, 110),
     summary: summaryFrom(content, title),
     category: cat,
     photoBytes: new Uint8Array(await blob.arrayBuffer()),

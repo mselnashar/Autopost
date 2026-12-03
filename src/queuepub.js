@@ -3,7 +3,7 @@
  *   POST /api/queue/publish   (x-number, x-description مشفّر، جسم الطلب = mp4)
  *   GET  /api/queue/receipts  (?number= اختياري)
  * كل منصة لها صف في video_receipts: started | ok | failed. صف started بلا نتيجة = غير مؤكد، لا يُعاد النشر تلقائيًا. */
-import { json, MAX_REEL_BYTES } from "./config.js";
+import { json, MAX_REEL_BYTES, GRAPH_VERSION, stripMd, topicFromContent } from "./config.js";
 import { publishReel } from "./facebook.js";
 import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
 import { platformEnabled } from "./platforms.js";
@@ -12,6 +12,7 @@ import { generateArticle } from "./generation.js";
 import { findTopicImage } from "./images.js";
 import { getSetting } from "./video.js";
 import { stageVideo, deleteMedia } from "./media.js";
+import { ensureAutoSchema } from "./db.js";
 
 let ready = false;
 
@@ -233,6 +234,71 @@ export async function handleQueue(request, env, url) {
   const blog = await publishBlogPost(env, { title: article.title, html: buildBlogHtml(article.body, image), labels: ["ALL", category] });
   await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('blog_test_done',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(blog.url).run();
   return json({ ok: true, title: article.title, url: blog.url, image: image ? { page: image.page, author: image.author, license: image.license } : null });
+ }
+
+ /* إصلاح منشور منشور بالفعل: إزالة الماركداون من نص فيسبوك (تعديل في مكانه) + نشره على إنستغرام ببطاقة نظيفة.
+    x-post-id اختياري؛ بدونه يُصلح آخر منشور منشور. */
+ if (url.pathname === "/api/queue/post-fix" && request.method === "POST") {
+  await ensureAutoSchema(env.DB);
+  const pid = Number(request.headers.get("x-post-id")) || 0;
+  const cols = "id,content,post_type,image_url,image_page,image_author,image_license,facebook_post_id";
+  const p = pid
+   ? await env.DB.prepare(`SELECT ${cols} FROM posts WHERE id=?`).bind(pid).first()
+   : await env.DB.prepare(`SELECT ${cols} FROM posts WHERE status='published' ORDER BY id DESC LIMIT 1`).first();
+  if (!p) return json({ ok: false, error: "المنشور غير موجود" }, 404);
+
+  const clean = stripMd(p.content);
+  const out = { ok: true, post_id: p.id, changed: clean !== String(p.content || "") };
+
+  /* 1) تعديل نص منشور فيسبوك في مكانه ثم قراءته للتحقق */
+  if (p.facebook_post_id) {
+   const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${p.facebook_post_id}`, {
+    method: "POST",
+    body: new URLSearchParams({ message: clean, access_token: env.PAGE_ACCESS_TOKEN })
+   });
+   const d = await r.json().catch(() => ({}));
+   out.fb_edit = r.ok && d.success !== false ? "ok" : "ERR: " + String(d.error?.message || r.status).slice(0, 160);
+
+   const chk = await fetch(
+    `https://graph.facebook.com/${GRAPH_VERSION}/${p.facebook_post_id}?fields=message,attachments{media{image}}&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`
+   );
+   const cd = await chk.json().catch(() => ({}));
+   out.fb_now_starts = String(cd.message || "").slice(0, 120);
+   out.fb_still_has_md = /\*\*/.test(cd.message || "");
+   out.fb_image = cd.attachments?.data?.[0]?.media?.image?.src || null;
+  }
+
+  if (out.changed) {
+   await env.DB.prepare("UPDATE posts SET content=? WHERE id=?").bind(clean, p.id).run();
+  }
+
+  /* 2) نشره على إنستغرام (نفس النص النظيف وبطاقة بعنوان نظيف) */
+  try {
+   const image = p.image_url
+    ? { url: p.image_url, page: p.image_page, author: p.image_author, license: p.image_license }
+    : null;
+   const { withCard } = await import("./cardgen.js");
+   const pubImage = await withCard(env, image, { title: topicFromContent(clean), content: clean, category: p.post_type });
+   const { publishToInstagram } = await import("./platforms.js");
+   const igId = await publishToInstagram(env, clean, pubImage);
+   out.instagram = { ok: true, id: igId, card: !!pubImage?.card, image: pubImage?.url || null };
+
+   try {
+    const { igContext } = await import("./video.js");
+    const c = await igContext(env);
+    const pr = await fetch(`${c.base}/${igId}?fields=permalink&access_token=${encodeURIComponent(c.token)}`);
+    const pd = await pr.json().catch(() => ({}));
+    if (pd.permalink) out.instagram.url = pd.permalink;
+   } catch (e) { out.instagram.permalink_error = String(e.message || e).slice(0, 120); }
+
+   await env.DB.prepare(
+    "INSERT INTO publish_logs (post_id,result,message,platforms) VALUES (?,'success',?,?)"
+   ).bind(p.id, "post-fix: instagram " + igId, JSON.stringify({ instagram: { ok: true, id: igId } })).run();
+  } catch (e) {
+   out.instagram = { ok: false, error: String(e.message || e).slice(0, 220) };
+  }
+
+  return json(out);
  }
 
  if (url.pathname !== "/api/queue/publish" || request.method !== "POST") return json({ ok: false, error: "غير موجود" }, 404);

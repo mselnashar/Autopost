@@ -45,7 +45,7 @@ async function platformEnabled(env, key) {
  return s?.value === "1";
 }
 
-const igConfigured = env => !!(env.IG_BUSINESS_ID && env.PAGE_ACCESS_TOKEN);
+const igConfigured = env => !!(env.PAGE_ACCESS_TOKEN || env.IG_TOKEN);
 const tgChannelConfigured = env => !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID);
 const xConfigured = env =>
  !!(env.X_API_KEY && env.X_API_SECRET && env.X_ACCESS_TOKEN && env.X_ACCESS_SECRET);
@@ -59,17 +59,16 @@ async function platformsStatus(env) {
  };
 }
 
-/* ---------- إنستغرام (حساب أعمال مربوط بالصفحة، يتطلب صورة) ---------- */
+/* ---------- إنستغرام (نفس حل بيانات الدخول في video.js: توكن IG أو توكن الصفحة مع اكتشاف الحساب تلقائياً؛ يتطلب صورة) ---------- */
 async function publishToInstagram(env, content, image) {
- if (!igConfigured(env)) throw Error("إنستغرام غير مضبوط (IG_BUSINESS_ID / PAGE_ACCESS_TOKEN)");
  if (!image?.url) throw Error("إنستغرام يتطلب صورة");
 
- const ig = env.IG_BUSINESS_ID;
- const token = env.PAGE_ACCESS_TOKEN;
+ const { igContext } = await import("./video.js");
+ const { base, token, id: ig } = await igContext(env);
  const caption = truncate(content, 2100);
 
  const mk = await fetch(
-  `https://graph.facebook.com/${GRAPH_VERSION}/${ig}/media`,
+  `${base}/${ig}/media`,
   {
    method: "POST",
    body: new URLSearchParams({
@@ -84,7 +83,7 @@ async function publishToInstagram(env, content, image) {
  if (!mk.ok || !md.id) throw Error(md.error?.message || "فشل إنشاء وسيط إنستغرام");
 
  const pub = await fetch(
-  `https://graph.facebook.com/${GRAPH_VERSION}/${ig}/media_publish`,
+  `${base}/${ig}/media_publish`,
   {
    method: "POST",
    body: new URLSearchParams({ creation_id: md.id, access_token: token })

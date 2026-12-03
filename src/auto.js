@@ -11,7 +11,7 @@
  * إعدادات في جدول auto_settings:
  *   require_image       (الافتراضي 1) لا يُنشر أي منشور بدون صورة
  */
-import { TOPICS, topicFromContent } from "./config.js";
+import { TOPICS, topicFromContent, stripMd } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 import { cairoSlot, getHours } from "./time.js";
 import { generateAutoContent, generateArticle } from "./generation.js";
@@ -307,6 +307,9 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
    "SELECT id,content,post_type,image_url,image_page,image_author,image_license FROM posts WHERE id=?"
   ).bind(id).first();
 
+  /* نص نظيف من أي ماركداون قبل النشر (يُحفظ أيضاً حتى تبقى المسودة نظيفة) */
+  const content = stripMd(p.content);
+
   let image = p.image_url
    ? { url: p.image_url, page: p.image_page, author: p.image_author, license: p.image_license }
    : null;
@@ -314,21 +317,21 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
   /* لا بحث جديد إن كانت الصورة محفوظة */
   if (!image) {
    try {
-    image = await findTopicImage(env, topicFromContent(p.content), { postId: id, context: p.content });
+    image = await findTopicImage(env, topicFromContent(content), { postId: id, context: content });
     await saveImageToPost(env, id, image);
    } catch (e) {
     if (await requireImage(env)) throw e;
    }
   }
 
-  const pubImage = await withCard(env, image, { title: topicFromContent(p.content), content: p.content, category: p.post_type });
-  const fb = await publishPost(env, p.content, pubImage);
+  const pubImage = await withCard(env, image, { title: topicFromContent(content), content, category: p.post_type });
+  const fb = await publishPost(env, content, pubImage);
 
-  const extras = await publishExtraPlatforms(env, p.content, pubImage);
+  const extras = await publishExtraPlatforms(env, content, pubImage);
 
   await env.DB.prepare(
-   "UPDATE posts SET status='published',facebook_post_id=?,published_at=CURRENT_TIMESTAMP,scheduled_at=NULL WHERE id=?"
-  ).bind(fb, id).run();
+   "UPDATE posts SET status='published',facebook_post_id=?,published_at=CURRENT_TIMESTAMP,scheduled_at=NULL,content=? WHERE id=?"
+  ).bind(fb, content, id).run();
 
   await env.DB.prepare(
    "INSERT INTO publish_logs (post_id,result,message,fb_post_id,image_url,platforms) VALUES (?,'success',?,?,?,?)"
