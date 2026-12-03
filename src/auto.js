@@ -481,7 +481,11 @@ async function topUpTopicsIfNeeded(env) {
     const r = await env.DB.prepare("INSERT OR IGNORE INTO custom_topics (category,topic) VALUES (?,?)")
      .bind(cats.includes(cat) ? cat : cats[0], topic).run();
 
-    if (r.meta?.changes) { added++; have.add(topic); }
+    if (r.meta?.changes) {
+     added++;
+     have.add(topic);
+     toks(topic).forEach(w => blocked.add(w));
+    }
    }
   }
 
