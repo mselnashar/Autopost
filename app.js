@@ -250,7 +250,7 @@
         const td1 = document.createElement("td");
         td1.textContent = String(post.content || "").replace(/\s+/g, " ").slice(0, 90) + (post.image_url ? "" : " (بلا صورة)");
         const td2 = document.createElement("td");
-        td2.className = "nw";
+        td2.className = "act";
         td2.append(
           makeButton("نشر", "primary sm", () => publishDraft(post.id)),
           makeButton("حذف", "danger sm", () => deleteDraft(post.id))
@@ -398,9 +398,12 @@
     items.forEach(post => {
       const tr = el("tr");
       const title = String(post.content || "").split("\n").map(x => x.trim()).find(Boolean) || ("منشور #" + post.id);
-      tr.appendChild(el("td", "nw", fmtCairoDay(parseUtc(post.scheduled_at)) + " — " + fmtCairoTime(post.scheduled_at)));
+      const tdDate = el("td", "dt");
+      tdDate.appendChild(el("div", "", fmtCairoDay(parseUtc(post.scheduled_at))));
+      tdDate.appendChild(el("div", "muted2", fmtCairoTime(post.scheduled_at)));
+      tr.appendChild(tdDate);
       tr.appendChild(el("td", "", title.slice(0, 60)));
-      const td = el("td", "nw");
+      const td = el("td", "act");
       td.append(
         makeButton("نشر الآن", "primary sm", async () => {
           if (!confirm("نشر هذا المنشور المجدول الآن؟")) return;

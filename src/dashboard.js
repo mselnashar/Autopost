@@ -110,6 +110,16 @@ details.card summary{margin:0;color:var(--t);font-size:16px}
 .tbl .st-failed{color:var(--err);font-weight:700}
 button.sm{min-height:34px;padding:4px 10px;font-size:13px;margin-inline-end:4px}
 .cal{display:block;overflow-x:auto}
+html,body{overflow-x:hidden}
+.wrap,.card{min-width:0}
+.card{overflow-x:auto}
+.tbl{table-layout:auto}
+.tbl td{overflow-wrap:anywhere}
+.tbl td.dt{width:1%;white-space:nowrap;font-size:13px}
+.tbl .muted2{color:var(--m);font-size:12px}
+.tbl td.act{width:1%;white-space:nowrap}
+.tbl td.act button{display:block;width:100%;margin:0 0 6px;min-height:34px}
+.tbl td.act button:last-child{margin-bottom:0}
 .pubgrid{display:grid;gap:10px;margin-top:16px}
 .pubgrid button{min-height:52px;font-size:16px;font-weight:700}
 .kv td:first-child{color:var(--m);white-space:nowrap;width:1%}
@@ -358,7 +368,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.0/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.1/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";
