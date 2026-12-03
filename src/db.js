@@ -54,7 +54,8 @@ async function ensurePostsSchema(DB) {
   ["image_page", "TEXT"],
   ["image_author", "TEXT"],
   ["image_license", "TEXT"],
-  ["scheduled_at", "TEXT"]
+  ["scheduled_at", "TEXT"],
+  ["topic", "TEXT"]
  ]);
 
  postsReady = true;

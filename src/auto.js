@@ -133,6 +133,17 @@ async function runAutomaticPost(env, scheduledTime) {
 
   const used = new Set((old.results || []).map(x => x.topic));
 
+ /* استبعاد أي موضوع ليه بوست مجدول لسه ما اتنشرش */
+ try {
+  const sched = (await env.DB.prepare(
+   "SELECT topic FROM posts WHERE status='scheduled' AND topic IS NOT NULL AND topic<>''"
+  ).all()).results || [];
+
+  sched.forEach(r => used.add(r.topic));
+ } catch (e) {
+  console.log("scheduledTopics:", e.message);
+ }
+
   [category, topic] = await pickTopic(env, used);
 
   /* الصورة أولاً: إن لم توجد وكان require_image مفعّلاً يتوقف التشغيل ويُسجَّل السبب */
