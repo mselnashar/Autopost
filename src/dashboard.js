@@ -135,6 +135,12 @@ html,body{overflow-x:hidden}
 .calday{background:var(--s);border-radius:12px;padding:10px 12px;font-size:13px}
 .calday b{display:block;margin-bottom:4px}
 .chip{display:inline-block;background:var(--s);color:var(--t);border-radius:8px;padding:2px 8px;margin:2px;font-size:12px}
+.dayb{border:1px solid var(--b);border-radius:12px;margin-bottom:8px;overflow:hidden;background:#fff}
+.dayh{width:100%;display:flex;justify-content:space-between;align-items:center;background:var(--s);color:var(--t);border:0;padding:10px 12px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer;text-align:right}
+.dayh .arrow{transition:transform .15s;color:var(--m)}
+.dayb.open .dayh .arrow{transform:rotate(90deg)}
+.dayc{display:none}
+.dayb.open .dayc{display:block}
 .chip.sch{background:#f6ecd0;color:var(--g7)}
 .chip.pub{background:#dcfce7;color:var(--ok)}
 label.filebtn{display:flex;align-items:center;justify-content:center;min-height:48px;margin:0;background:var(--s);color:var(--t);font-size:15px;font-weight:600;border-radius:12px;cursor:pointer;border:1px dashed #d6d3d1}
@@ -373,7 +379,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.2/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.3/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";

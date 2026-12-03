@@ -390,37 +390,58 @@
       return;
     }
 
-    const table = el("table", "tbl");
-    const head = el("tr");
-    ["الموعد", "المنشور", "الإجراء"].forEach(h => head.appendChild(el("th", "", h)));
-    table.appendChild(head);
-
+    /* تجميع حسب اليوم (القاهرة) — كل يوم قابل للطي لتوفير المساحة */
+    const groups = new Map();
     items.forEach(post => {
-      const tr = el("tr");
-      const title = String(post.content || "").split("\n").map(x => x.trim()).find(Boolean) || ("منشور #" + post.id);
-      const tdDate = el("td", "dt");
-      tdDate.appendChild(el("div", "", fmtCairoDay(parseUtc(post.scheduled_at))));
-      tdDate.appendChild(el("div", "muted2", fmtCairoTime(post.scheduled_at)));
-      tr.appendChild(tdDate);
-      tr.appendChild(el("td", "", title.slice(0, 60)));
-      const td = el("td", "act");
-      td.append(
-        makeButton("نشر الآن", "primary sm", async () => {
-          if (!confirm("نشر هذا المنشور المجدول الآن؟")) return;
-          try {
-            const data = await api("/api/publish-draft", "POST", { id: post.id });
-            alert("تم النشر بنجاح: " + data.id);
-            await Promise.all([loadCalendar(), stats()]);
-          } catch (error) {
-            alert(error.message);
-          }
-        }),
-        makeButton("إلغاء", "secondary sm", () => unscheduleDraft(post.id))
-      );
-      tr.appendChild(td);
-      table.appendChild(tr);
+      const key = cairoDayKey(parseUtc(post.scheduled_at));
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(post);
     });
-    box.appendChild(table);
+
+    let first = true;
+    for (const posts of groups.values()) {
+      const day = parseUtc(posts[0].scheduled_at);
+      const block = el("div", "dayb" + (first ? " open" : ""));
+      const toggle = makeButton("", "dayh", () => block.classList.toggle("open"));
+      toggle.appendChild(el("span", "", fmtCairoDay(day) + " (" + posts.length + ")"));
+      toggle.appendChild(el("span", "arrow", "▸"));
+      block.appendChild(toggle);
+
+      const body = el("div", "dayc");
+      const table = el("table", "tbl");
+      const head = el("tr");
+      ["الموعد", "المنشور", "الإجراء"].forEach(h => head.appendChild(el("th", "", h)));
+      table.appendChild(head);
+
+      posts.forEach(post => {
+        const tr = el("tr");
+        const title = String(post.content || "").split("\n").map(x => x.trim()).find(Boolean) || ("منشور #" + post.id);
+        const tdDate = el("td", "dt");
+        tdDate.appendChild(el("div", "muted2", fmtCairoTime(post.scheduled_at)));
+        tr.appendChild(tdDate);
+        tr.appendChild(el("td", "", title.slice(0, 60)));
+        const td = el("td", "act");
+        td.append(
+          makeButton("نشر الآن", "primary sm", async () => {
+            if (!confirm("نشر هذا المنشور المجدول الآن؟")) return;
+            try {
+              const data = await api("/api/publish-draft", "POST", { id: post.id });
+              alert("تم النشر بنجاح: " + data.id);
+              await Promise.all([loadCalendar(), stats()]);
+            } catch (error) {
+              alert(error.message);
+            }
+          }),
+          makeButton("إلغاء", "secondary sm", () => unscheduleDraft(post.id))
+        );
+        tr.appendChild(td);
+        table.appendChild(tr);
+      });
+      body.appendChild(table);
+      block.appendChild(body);
+      box.appendChild(block);
+      first = false;
+    }
   }
 
   function renderCalendar(data) {
