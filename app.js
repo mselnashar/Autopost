@@ -70,13 +70,6 @@
     try {
       const data = await api("/api/status");
       badge.textContent = "متصل: " + data.page;
-      if (data.wikiContact === false) {
-        showStatus(
-          "autoStatus",
-          "تنبيه: متغير WIKI_CONTACT غير مضبوط — أضف بريدك الحقيقي في إعدادات العامل حتى لا ترفض ويكيميديا طلبات الصور",
-          "err"
-        );
-      }
       return true;
     } catch (error) {
       badge.textContent = "غير متصل";
@@ -429,16 +422,19 @@
       return;
     }
 
+    const table = el("table", "tbl");
+    const head = el("tr");
+    ["الموعد", "المنشور", "الإجراء"].forEach(h => head.appendChild(el("th", "", h)));
+    table.appendChild(head);
+
     items.forEach(post => {
-      const card = el("div", "post");
+      const tr = el("tr");
       const title = String(post.content || "").split("\n").map(x => x.trim()).find(Boolean) || ("منشور #" + post.id);
-
-      card.appendChild(el("b", "", fmtCairoDay(parseUtc(post.scheduled_at)) + " — " + fmtCairoTime(post.scheduled_at)));
-      card.appendChild(el("p", "", title));
-
-      const actions = el("div", "row");
-      actions.append(
-        makeButton("نشر الآن", "primary", async () => {
+      tr.appendChild(el("td", "nw", fmtCairoDay(parseUtc(post.scheduled_at)) + " — " + fmtCairoTime(post.scheduled_at)));
+      tr.appendChild(el("td", "", title.slice(0, 60)));
+      const td = el("td", "nw");
+      td.append(
+        makeButton("نشر الآن", "primary sm", async () => {
           if (!confirm("نشر هذا المنشور المجدول الآن؟")) return;
           try {
             const data = await api("/api/publish-draft", "POST", { id: post.id });
@@ -448,11 +444,12 @@
             alert(error.message);
           }
         }),
-        makeButton("إلغاء الجدولة", "secondary", () => unscheduleDraft(post.id))
+        makeButton("إلغاء", "secondary sm", () => unscheduleDraft(post.id))
       );
-      card.appendChild(actions);
-      box.appendChild(card);
+      tr.appendChild(td);
+      table.appendChild(tr);
     });
+    box.appendChild(table);
   }
 
   function renderCalendar(data) {
@@ -477,10 +474,16 @@
       d = new Date(d.getTime() + 86400000);
     }
 
+    const table = el("table", "tbl");
+    const head = el("tr");
+    ["اليوم", "المنشورات"].forEach(h => head.appendChild(el("th", "", h)));
+    table.appendChild(head);
+
     days.forEach(day => {
       const key = cairoDayKey(day);
-      const cell = el("div", "calday");
-      cell.appendChild(el("b", "", fmtCairoDay(day)));
+      const row = el("tr");
+      row.appendChild(el("td", "nw", fmtCairoDay(day)));
+      const cell = el("td", "");
 
       hours.forEach(h => cell.appendChild(el("span", "chip", hourLabel(h) + " تلقائي")));
 
@@ -502,8 +505,10 @@
           cell.appendChild(chip);
         });
 
-      grid.appendChild(cell);
+      row.appendChild(cell);
+      table.appendChild(row);
     });
+    grid.appendChild(table);
   }
 
   /* ---------- النشر التلقائي والمواعيد ---------- */
@@ -611,17 +616,23 @@
         return;
       }
 
+      const table = document.createElement("table");
+      table.className = "tbl";
+      const head = document.createElement("tr");
+      ["الحالة", "الموضوع", "الوقت"].forEach(h => { const th = document.createElement("th"); th.textContent = h; head.append(th); });
+      table.append(head);
       data.logs.forEach(log => {
-        const row = document.createElement("div");
-        row.className = "log";
-        row.textContent =
-          (log.status === "success" ? "✅ نجاح" :
-           log.status === "failed" ? "❌ فشل" : "⏳ قيد التنفيذ")
-          + " | " + (log.topic || "")
-          + "\n" + (log.created_at || "")
-          + " — " + (log.message || "");
-        box.append(row);
+        const tr = document.createElement("tr");
+        const st = log.status === "success" ? "نجاح" : log.status === "failed" ? "فشل" : "قيد التنفيذ";
+        [st, String(log.topic || "").slice(0, 50), String(log.created_at || "").slice(0, 16)].forEach((t, i) => {
+          const td = document.createElement("td");
+          td.textContent = t;
+          if (i === 0) td.className = "nw st-" + (log.status || "run");
+          tr.append(td);
+        });
+        table.append(tr);
       });
+      box.append(table);
 
     } catch (error) {
       showStatus("autoStatus", error.message, "err");

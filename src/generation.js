@@ -177,8 +177,8 @@ function cleanArticleHtml(html) {
   .trim();
 }
 
-async function generateArticle(env, topic, category) {
- const prompt = `اكتب مقالاً معلوماتياً أصيلاً لمدونة أقوال عن: ${topic}.
+async function generateArticle(env, topic, category, source = "") {
+ const prompt = (source ? `معلومات أساسية من نص قديم للمدونة (اعتمد عليها كأساس للوقائع ولا تضف تفاصيل محددة غير مؤكدة؛ تجاهل أي أقوال منسوبة منها وأي أسلوب ترويجي):\n"""${String(source).slice(0, 3500)}"""\n\n` : "") + `اكتب مقالاً معلوماتياً أصيلاً لمدونة أقوال عن: ${topic}.
 التصنيف: ${category}.
 
 الشروط:

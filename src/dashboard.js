@@ -19,7 +19,9 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#0a1830">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;500;700&display=swap">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -29,41 +31,42 @@ const html = `<!doctype html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>أقوال | إدارة المحتوى</title>
 <style>
-:root{--p:#0f766e;--pd:#115e59;--bg:#f5f5f4;--c:#fff;--t:#1c1917;--m:#78716c;--b:#e7e5e4;--s:#f5f5f4;--ok:#166534;--err:#b91c1c}
+:root{--p:#14305a;--pd:#0a1830;--g:#c9a45c;--g3:#eedda3;--g7:#8f7233;--bg:#f7f4ec;--c:#fff;--t:#1a2233;--m:#6b7385;--b:#e4dfd0;--s:#f1ede1;--ok:#166534;--err:#b91c1c}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--t);font:16px/1.65 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding-bottom:84px}
+body{margin:0;background:var(--bg);color:var(--t);font:16px/1.65 Tajawal,"Segoe UI",Tahoma,Arial,sans-serif;padding-bottom:84px}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;padding:12px 16px;min-height:44px}
 button:disabled{opacity:.45;cursor:default}
 .wrap{max-width:640px;margin:auto;padding:0 16px}
-.top{background:var(--p);color:#fff;padding:12px 0;padding-top:max(12px,env(safe-area-inset-top))}
+.top{background:linear-gradient(135deg,#0a1830,#14305a);border-bottom:3px solid var(--g);color:#fff;padding:10px 0;padding-top:max(12px,env(safe-area-inset-top))}
 .top .wrap{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.brand{font-size:20px;font-weight:700}
+.brand{font-family:Amiri,serif;font-size:26px;font-weight:700;color:var(--g3);display:flex;align-items:center;gap:10px}
+.brand img{width:40px;height:40px;border-radius:50%;box-shadow:0 0 0 2px rgba(201,164,92,.7)}
 .conn{font-size:12px;color:rgba(255,255,255,.85);display:flex;align-items:center;gap:6px}
-.conn:before{content:"";width:8px;height:8px;border-radius:50%;background:#86efac}
+.conn:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--g)}
 .top .out{background:rgba(255,255,255,.16);color:#fff;min-height:36px;padding:6px 12px;font-size:13px}
 .top .side{display:flex;align-items:center;gap:10px}
 body.locked{padding-bottom:0}
 body.locked .top,body.locked .tabs,body.locked main{display:none}
 #loginView{display:none}
 body.locked #loginView{display:flex}
-#loginView{position:fixed;inset:0;z-index:20;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:24px;background:linear-gradient(160deg,#14958a,#0b5d56);color:#fff;text-align:center}
-#loginView .logo{width:112px;height:112px;border-radius:50%;box-shadow:0 6px 24px rgba(0,0,0,.35);margin-bottom:18px}
-#loginView h1{margin:0 0 6px;font-size:26px}
+#loginView{position:fixed;inset:0;z-index:20;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:24px;background:radial-gradient(900px 700px at 50% 25%,#1f4a7a 0%,#14305a 50%,#0a1830 100%);color:#fff;text-align:center}
+#loginView .logo{width:120px;height:120px;border-radius:50%;box-shadow:0 0 0 4px rgba(201,164,92,.6),0 10px 30px rgba(0,0,0,.45);margin-bottom:18px}
+#loginView h1{margin:0 0 6px;font-size:40px;font-family:Amiri,serif;color:var(--g3)}
 #loginView p{margin:0 0 26px;opacity:.85;font-size:15px}
 #loginView .box{width:100%;max-width:340px}
 #loginView input{background:#fff;color:var(--t);text-align:center;padding:14px;border-radius:14px}
-#loginView button{width:100%;margin-top:12px;background:#fff;color:var(--pd);font-weight:700;min-height:50px;border-radius:14px}
+#loginView button{width:100%;margin-top:12px;background:var(--g);color:#0a1830;font-weight:700;min-height:50px;border-radius:14px}
 #loginErr{min-height:24px;margin-top:12px;font-size:14px;color:#fecaca}
 .tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--c);border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom)}
 .tabs .wrap{display:flex;padding:0 4px}
 .tabs button{flex:1;background:none;color:var(--m);padding:10px 2px 12px;font-size:12px;border-radius:0;position:relative}
 .tabs button.active{color:var(--p);font-weight:700}
-.tabs button.active:before{content:"";position:absolute;top:0;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--p)}
+.tabs button.active:before{content:"";position:absolute;top:0;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--g)}
 .tab{display:none;padding:16px 0 24px}
 .tab.active{display:block}
-.card{background:var(--c);border-radius:16px;padding:18px;margin-bottom:14px}
-.card h2{font-size:16px;font-weight:700;margin:0 0 6px}
+.card{background:var(--c);border:1px solid var(--b);border-top:3px solid var(--g);border-radius:12px;padding:18px;margin-bottom:14px}
+.card h2{font-family:Amiri,serif;font-size:22px;font-weight:700;margin:0 0 6px;color:var(--p)}
 .muted{font-size:13px;color:var(--m);margin:2px 0 12px;line-height:1.6}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .stat{background:var(--s);border-radius:12px;padding:12px 6px;text-align:center;font-size:12px;color:var(--m)}
@@ -74,7 +77,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--p);background:#fff}
 textarea{min-height:220px;line-height:1.9;resize:vertical}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .row button{flex:1 1 40%}
-.primary{background:var(--p);color:#fff;font-weight:600}
+.primary{background:var(--p);color:#fff;font-weight:600;box-shadow:inset 0 -2px 0 var(--g)}
 .secondary{background:var(--s);color:var(--t)}
 .danger{background:#fef2f2;color:var(--err)}
 .block{width:100%}
@@ -85,7 +88,7 @@ textarea{min-height:220px;line-height:1.9;resize:vertical}
 .hours{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0}
 .hours button{background:var(--s);color:var(--m);padding:10px 0;font-size:13px}
 .hours button.on{background:var(--p);color:#fff}
-.hours button.blog{background:#1f7a4d;color:#fff}
+.hours button.blog{background:var(--g);color:#0a1830;font-weight:700}
 .post{border-top:1px solid var(--b);padding:14px 0 4px;margin-top:14px}
 .post:first-child{border-top:0;margin-top:0;padding-top:0}
 .post img{width:100%;max-height:190px;object-fit:cover;border-radius:12px;margin:8px 0}
@@ -97,7 +100,16 @@ details summary{cursor:pointer;color:var(--p);font-size:14px;font-weight:600;mar
 details.card summary{margin:0;color:var(--t);font-size:16px}
 .log{font-size:13px;border-bottom:1px solid var(--b);padding:8px 0;white-space:pre-wrap}
 #blogFrame{width:100%;height:320px;border:1px solid var(--b);border-radius:10px;background:#fff}
-#storyCanvas{display:block;width:100%;max-width:280px;margin:12px auto;border-radius:12px;background:#1c1917}
+#storyCanvas{display:block;width:100%;max-width:280px;margin:12px auto;border-radius:12px;background:#0a1830}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
+.tbl th{background:var(--p);color:var(--g3);font-weight:700;text-align:right;padding:9px 10px;font-size:13px}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--b);vertical-align:middle}
+.tbl tr:nth-child(even) td{background:#faf8f2}
+.tbl .nw{white-space:nowrap}
+.tbl .st-success{color:var(--ok);font-weight:700}
+.tbl .st-failed{color:var(--err);font-weight:700}
+button.sm{min-height:34px;padding:4px 10px;font-size:13px;margin-inline-end:4px}
+.cal{display:block;overflow-x:auto}
 .acat{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--b);padding:8px 0;font-size:14px}
 .acat:last-child,.apost:last-child{border-bottom:0}
 .apost{border-bottom:1px solid var(--b);padding:10px 0;font-size:14px}
@@ -106,8 +118,8 @@ details.card summary{margin:0;color:var(--t);font-size:16px}
 .cal{display:grid;grid-template-columns:1fr;gap:8px}
 .calday{background:var(--s);border-radius:12px;padding:10px 12px;font-size:13px}
 .calday b{display:block;margin-bottom:4px}
-.chip{display:inline-block;background:#fff;color:var(--t);border-radius:8px;padding:2px 8px;margin:2px;font-size:12px}
-.chip.sch{background:#fef3c7;color:#92400e}
+.chip{display:inline-block;background:var(--s);color:var(--t);border-radius:8px;padding:2px 8px;margin:2px;font-size:12px}
+.chip.sch{background:#f6ecd0;color:var(--g7)}
 .chip.pub{background:#dcfce7;color:var(--ok)}
 label.filebtn{display:flex;align-items:center;justify-content:center;min-height:48px;margin:0;background:var(--s);color:var(--t);font-size:15px;font-weight:600;border-radius:12px;cursor:pointer;border:1px dashed #d6d3d1}
 .filein{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -129,7 +141,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 
 <header class="top"><div class="wrap">
-<div class="brand">أقوال</div>
+<div class="brand"><img src="/logo.png" alt="">أقوال</div>
 <div class="side"><div id="connection" class="conn">غير متصل</div><button class="out" type="button" onclick="doLogout()">خروج</button></div>
 </div></header>
 
@@ -175,8 +187,8 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 <select id="category">
 <option>تاريخ مصر</option><option>التاريخ العربي</option>
 <option>التاريخ العالمي</option><option>شخصيات مؤثرة</option>
-<option>ثقافة وعلوم</option><option>قصص إنسانية</option>
-<option>ألغاز تاريخية</option><option>أقوال وحكم</option>
+<option>الثقافة والعلوم</option><option>قصص إنسانية</option>
+<option>ألغاز تاريخية</option>
 </select>
 <details><summary>خيارات إضافية</summary>
 <label>الحجم</label>
@@ -385,7 +397,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 <div class="card">
 <h2>التنبيهات</h2>
-<p class="muted">رسالة على تيليجرام عند فشل أي نشر تلقائي. تحتاج بوتاً من BotFather ومتغيري <code>TELEGRAM_BOT_TOKEN</code> و<code>TELEGRAM_CHAT_ID</code> في Cloudflare.</p>
+<p class="muted">تصلك رسالة على تيليجرام عند فشل أي نشر تلقائي.</p>
 <div id="notifyStatus" class="status"></div>
 <button class="secondary block" style="margin-top:10px" onclick="testNotify()">إرسال تنبيه تجريبي</button>
 </div>
@@ -409,7 +421,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v1.5.1/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v1.6.0/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";

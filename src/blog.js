@@ -136,7 +136,7 @@ function normalizeBlogLabels(labels) {
  return out.length ? out : ["الثقافة والعلوم"];
 }
 
-async function publishBlogPost(env, { title, html, labels }) {
+async function publishBlogPost(env, { title, html, labels, published }) {
  labels = normalizeBlogLabels(labels);
  const token = await getGoogleToken(env);
  const blogId = await getBlogId(env);
@@ -149,7 +149,7 @@ async function publishBlogPost(env, { title, html, labels }) {
     Authorization: "Bearer " + token,
     "Content-Type": "application/json"
    },
-   body: JSON.stringify({ kind: "blogger#post", title, content: html, labels })
+   body: JSON.stringify({ kind: "blogger#post", title, content: html, labels, ...(published ? { published } : {}) })
   }
  );
  const d = await r.json();

@@ -141,6 +141,28 @@ export async function handleQueue(request, env, url) {
   return json({ http: r.status, id, title: old.title, hadImage: c0.includes("<img"), image: image.url.split("/").pop().slice(0, 90), page: image.page, error: d.error?.message });
  }
 
+ /* استبدال صورة مقال بصورة يحددها المستخدم (https فقط) مع سطر مصدر */
+ if (url.pathname === "/api/queue/blog-setimage" && request.method === "POST") {
+  const id = request.headers.get("x-id") || "";
+  let img = "", src = "";
+  try { img = decodeURIComponent(request.headers.get("x-image") || ""); src = decodeURIComponent(request.headers.get("x-source") || ""); } catch (e) {}
+  if (!/^\d+$/.test(id) || !/^https:\/\/[^\s"<>]+$/.test(img)) return json({ ok: false, error: "x-id أو x-image غير صحيح" }, 400);
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${id}`;
+  const old = await (await fetch(base, { headers: { Authorization: "Bearer " + t } })).json();
+  if (!old.id) return json({ ok: false, error: "المقال غير موجود" }, 404);
+  const esc = s => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  let c = (old.content || "").replace(/^\s*<div style="text-align:center"><img [^>]*><\/div>\s*/, "").replace(/\s*<p><small>📷[\s\S]*?<\/small><\/p>/, "");
+  const pic = `<div style="text-align:center"><img src="${esc(img)}" alt="" style="max-width:100%;height:auto;border-radius:8px"></div>\n`;
+  const credit = `\n<p><small>📷 مصدر الصورة: ${esc(src || new URL(img).hostname)}</small></p>`;
+  const fb = c.indexOf("<p>تابعنا على فيسبوك:");
+  c = fb >= 0 ? pic + c.slice(0, fb).trimEnd() + credit + "\n" + c.slice(fb) : pic + c + credit;
+  const r = await fetch(base, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ content: c }) });
+  const d = await r.json();
+  return json({ http: r.status, id, error: d.error?.message });
+ }
+
  /* إعادة كتابة مقال قديم في مكانه (نفس الرابط والتسميات) مع حفظ نسخة قديمة في D1 */
  if (url.pathname === "/api/queue/blog-rewrite" && request.method === "POST") {
   const id = request.headers.get("x-id") || "";
@@ -166,17 +188,20 @@ export async function handleQueue(request, env, url) {
   return json({ http: r.status, id, url: d.url, title: d.title, labels: d.labels || [], words: article.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, image: !!image, error: d.error?.message });
  }
 
- /* نشر مقال موسّع على المدونة فقط (بدون فيسبوك) بموضوع وتصنيف محددين */
+ /* نشر مقال موسّع على المدونة فقط (بدون فيسبوك). x-labels اختياري (مفصولة بفاصلة)، x-published اختياري، الجسم JSON {source} اختياري */
  if (url.pathname === "/api/queue/blog-publish" && request.method === "POST") {
-  let topic = "", category = "";
-  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); category = decodeURIComponent(request.headers.get("x-category") || ""); } catch (e) {}
+  let topic = "", category = "", labelsH = "", published = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); category = decodeURIComponent(request.headers.get("x-category") || ""); labelsH = decodeURIComponent(request.headers.get("x-labels") || ""); published = request.headers.get("x-published") || ""; } catch (e) {}
   topic = topic.slice(0, 120);
   if (!topic || !category) return json({ ok: false, error: "x-topic و x-category مطلوبان" }, 400);
-  const article = await generateArticle(env, topic, category);
+  let source = "", hint = "";
+  try { const b = await request.json(); source = b.source || ""; hint = b.hint || ""; } catch (e) {}
+  const article = await generateArticle(env, topic, category, source);
   let image = null;
-  try { image = await findTopicImage(env, topic); } catch (e) {}
-  const blog = await publishBlogPost(env, { title: article.title, html: buildBlogHtml(article.body, image), labels: [category] });
-  return json({ ok: true, title: article.title, url: blog.url, words: article.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, image: !!image });
+  try { image = await findTopicImage(env, topic, { hint }); } catch (e) {}
+  const labels = labelsH ? labelsH.split(",").map(x => x.trim()).filter(Boolean) : [category];
+  const blog = await publishBlogPost(env, { title: article.title, html: buildBlogHtml(article.body, image), labels, published: published || undefined });
+  return json({ ok: true, title: article.title, url: blog.url, labels, words: article.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, image: image ? image.url.split("/").pop().split("?")[0].slice(0, 80) : null });
  }
 
  /* مقال تجريبي واحد فقط على بلوجر (لا مشاركة على فيسبوك) */
