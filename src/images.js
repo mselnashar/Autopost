@@ -44,11 +44,16 @@ const licenseOk = l => /^pd([\s-]|$)|public domain|^cc0|^cc[ -]by(-sa)?[ -][2-4]
 /* ويكيميديا لا تقبل إلا أحجاماً قياسية (960، 1280...) وقد ترفض أو تحدّ الطلبات */
 async function fetchWikiImage(imageUrl) {
  const tries = [imageUrl];
+ const swapped = imageUrl.replace("//thumb.wikimedia.org/", "//upload.wikimedia.org/");
+ if (swapped !== imageUrl) tries.push(swapped);
 
- if (/\/\d+px-/.test(imageUrl)) {
+ if (/\/\d+px-/.test(swapped)) {
   for (const w of [960, 500]) {
-   tries.push(imageUrl.replace(/\/\d+px-/, "/" + w + "px-"));
+   tries.push(swapped.replace(/\/\d+px-/, "/" + w + "px-"));
   }
+  /* الملف الأصلي كاملاً: thumb/a/ab/File.jpg/NNNpx-File.jpg -> a/ab/File.jpg */
+  const m = swapped.match(/\/commons\/thumb\/([0-9a-f]\/[0-9a-f]{2}\/[^/]+)\//);
+  if (m) tries.push("https://upload.wikimedia.org/wikipedia/commons/" + m[1]);
  }
 
  let last = 0;
@@ -56,7 +61,8 @@ async function fetchWikiImage(imageUrl) {
  for (let i = 0; i < tries.length; i++) {
   if (i) await sleep(700);
 
-  const r = await fetch(tries[i], { headers: { "User-Agent": WIKI_UA } });
+  let r;
+  try { r = await fetch(tries[i], { headers: { "User-Agent": WIKI_UA } }); } catch (e) { last = "شبكة"; continue; }
 
   if (r.ok) return r;
   last = r.status;

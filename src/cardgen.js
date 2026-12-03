@@ -45,7 +45,7 @@ async function withCard(env, image, { title, content, category }) {
   );
   const key = "card-" + crypto.randomUUID() + ".png";
   await env.MEDIA.put(key, png, { httpMetadata: { contentType: "image/png" } });
-  return { ...image, url: ORIGIN + "/media/" + key, card: true, original: image.url };
+  return { ...image, url: ORIGIN + "/media/" + key, bytes: png, card: true, original: image.url };
  } catch (e) {
   console.log("card:", e.message);
   return image;

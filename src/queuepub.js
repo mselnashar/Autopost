@@ -148,7 +148,11 @@ export async function handleQueue(request, env, url) {
   const image = await findTopicImage(env, topic);
   const { withCard } = await import("./cardgen.js");
   const out = await withCard(env, image, { title: topic, content: summary, category });
-  return json({ ok: true, card: !!out.card, url: out.url, page: image.page });
+  let fb = null;
+  if (request.headers.get("x-fbtest") === "1" && out.card) {
+   try { const { uploadPhoto } = await import("./facebook.js"); fb = await uploadPhoto(env, "اختبار بطاقة (غير منشور)", { ...out, unpublished: true }); } catch (e) { fb = "ERR: " + e.message; }
+  }
+  return json({ ok: true, card: !!out.card, url: out.url, page: image.page, fb });
  }
 
  /* استبدال صورة مقال بصورة يحددها المستخدم (https فقط) مع سطر مصدر */

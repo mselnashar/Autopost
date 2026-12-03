@@ -18,9 +18,10 @@ import { fetchWikiImage, requireImage } from "./images.js";
 /* ---------- النشر على فيسبوك ---------- */
 
 async function uploadPhoto(env, message, image) {
- const response = await fetchWikiImage(image.url);
-
- const blob = await response.blob();
+ /* البطاقة المرسومة تصل بايتاتها مباشرة: العامل لا يستطيع جلب رابطه العام من داخله */
+ const blob = image.bytes
+  ? new Blob([image.bytes], { type: "image/png" })
+  : await (await fetchWikiImage(image.url)).blob();
 
  if (!blob.type.startsWith("image/")) {
   throw Error("الملف الذي تم تحميله ليس صورة");
@@ -40,6 +41,7 @@ async function uploadPhoto(env, message, image) {
  form.set("source", blob, "aqwal-image." + (blob.type === "image/png" ? "png" : "jpg"));
  form.set("caption", message + attribution);
  form.set("access_token", env.PAGE_ACCESS_TOKEN);
+ if (image.unpublished) form.set("published", "false");
 
  const result = await fetch(
   `https://graph.facebook.com/${GRAPH_VERSION}/${pageId(env)}/photos`,
