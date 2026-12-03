@@ -396,6 +396,8 @@ export async function handleQueue(request, env, url) {
 
  const existing = Object.fromEntries((await receipts(env, number)).map(r => [r.platform, r]));
  const out = {};
+ const only = (request.headers.get("x-platforms") || "").split(",").map(s => s.trim()).filter(Boolean);
+ const want = p => !only.length || only.includes(p);
 
  const run = async (platform, fn) => {
   const prev = existing[platform];
@@ -417,9 +419,9 @@ export async function handleQueue(request, env, url) {
   }
  };
 
- await run("facebook", () => publishReel(env, bytes, description));
+ if (want("facebook")) await run("facebook", () => publishReel(env, bytes, description));
 
- if (await platformEnabled(env, "instagram") && existing.instagram?.status !== "ok") {
+ if (want("instagram") && await platformEnabled(env, "instagram") && existing.instagram?.status !== "ok") {
   let staged = null;
   await run("instagram", async () => {
    if (!env.MEDIA) throw Error("تخزين R2 غير مفعّل");
@@ -429,7 +431,7 @@ export async function handleQueue(request, env, url) {
   if (staged) await deleteMedia(env, staged.key).catch(() => {});
  }
 
- if (await platformEnabled(env, "youtube")) {
+ if (want("youtube") && await platformEnabled(env, "youtube")) {
   await run("youtube", () => publishVideoToYouTube(env, bytes, title, description));
  }
 
