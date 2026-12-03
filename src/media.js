@@ -29,7 +29,7 @@ async function stageVideo(env, origin, bytes) {
 
 /* تقديم الفيديو من الرابط العام (تجلبه خوادم إنستغرام) */
 async function serveMedia(env, key) {
- if (!env.MEDIA || !/^(reel-[0-9a-f-]+\.mp4|card-[0-9a-f-]+\.png)$/.test(key)) {
+ if (!env.MEDIA || !/^(reel-[0-9a-f-]+\.mp4|card-[0-9a-f-]+\.png|logo-[0-9a-f-]+\.png)$/.test(key)) {
   return new Response("Not Found", { status: 404 });
  }
 
