@@ -289,14 +289,15 @@ export async function handleQueue(request, env, url) {
    const img = url.searchParams.get("image") || "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Transistorer_%28cropped%29.jpg/640px-Transistorer_%28cropped%29.jpg";
    const mid = url.searchParams.get("media");
    if (mid && /^\d+$/.test(mid)) {
-    const mr = await fetch(`${c.base}/${mid}?fields=id,media_type,timestamp,permalink,caption&access_token=${encodeURIComponent(c.token)}`);
+    const mr = await fetch(`${c.base}/${mid}?fields=id,media_type,timestamp,permalink,caption,media_url&access_token=${encodeURIComponent(c.token)}`);
     const md = await mr.json().catch(() => ({}));
-    out.media = md.error ? undefined : { id: md.id, type: md.media_type, at: md.timestamp, url: md.permalink, caption: String(md.caption || "").slice(0, 120) };
+    out.media = md.error ? undefined : { id: md.id, type: md.media_type, at: md.timestamp, url: md.permalink, media_url: md.media_url, caption: String(md.caption || "").slice(0, 120) };
     out.media_error = md.error ? String(md.error.message || "").slice(0, 160) : undefined;
     return json(out);
    }
    if (url.searchParams.get("list") === "1") {
-    const lr = await fetch(`${c.base}/${c.id}/media?fields=id,media_type,timestamp,caption,permalink&limit=15&access_token=${encodeURIComponent(c.token)}`);
+    const lim = Math.min(Number(url.searchParams.get("limit")) || 15, 50);
+    const lr = await fetch(`${c.base}/${c.id}/media?fields=id,media_type,timestamp,caption,permalink&limit=${lim}&access_token=${encodeURIComponent(c.token)}`);
     const ld = await lr.json().catch(() => ({}));
     out.recent = (ld.data || []).map(m => ({ id: m.id, type: m.media_type, at: m.timestamp, url: m.permalink, caption: String(m.caption || "").slice(0, 80) }));
     out.recent_error = ld.error ? String(ld.error.message || "").slice(0, 160) : undefined;
@@ -379,6 +380,21 @@ export async function handleQueue(request, env, url) {
   }
 
   return json(out);
+ }
+
+ /* فيسبوك: قراءة/مسح عنصر فيديو برقمه (توكن الصفحة سري في الوركر) */
+ if (url.pathname === "/api/queue/fb-debug" && (request.method === "GET" || request.method === "DELETE")) {
+  const fid = url.searchParams.get("id") || "";
+  if (!/^\d+$/.test(fid)) return json({ ok: false, error: "id غير صحيح" }, 400);
+  if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "لا يوجد توكن صفحة" }, 500);
+  if (request.method === "DELETE") {
+   const r = await fetch(`https://graph.facebook.com/v21.0/${fid}?access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`, { method: "DELETE" });
+   const d = await r.json().catch(() => ({}));
+   return json({ ok: !!d.success, deleted: d.success === true, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
+  }
+  const r = await fetch(`https://graph.facebook.com/v21.0/${fid}?fields=id,description,created_time,length,permalink_url,source&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
+  const d = await r.json().catch(() => ({}));
+  return json({ ok: !d.error, video: d.error ? undefined : { id: d.id, description: String(d.description || "").slice(0, 120), created_time: d.created_time, length: d.length, permalink_url: d.permalink_url, has_source: !!d.source }, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
  }
 
  if (url.pathname !== "/api/queue/publish" || request.method !== "POST") return json({ ok: false, error: "غير موجود" }, 404);
