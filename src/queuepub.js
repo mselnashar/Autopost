@@ -8,7 +8,7 @@ import { publishReel } from "./facebook.js";
 import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
 import { platformEnabled } from "./platforms.js";
 import { getGoogleToken, buildBlogHtml, publishBlogPost } from "./blog.js";
-import { generateArticle } from "./generation.js";
+import { generateArticle, generateAutoContent } from "./generation.js";
 import { findTopicImage } from "./images.js";
 import { getSetting } from "./video.js";
 import { stageVideo, deleteMedia } from "./media.js";
@@ -236,6 +236,45 @@ export async function handleQueue(request, env, url) {
   const blog = await publishBlogPost(env, { title: article.title, html: buildBlogHtml(article.body, image), labels: ["ALL", category] });
   await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('blog_test_done',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(blog.url).run();
   return json({ ok: true, title: article.title, url: blog.url, image: image ? { page: image.page, author: image.author, license: image.license } : null });
+ }
+
+ /* نشر يدوي على إنستجرام فقط (تجربة الشكل الجديد): تيزر عن موضوع + صورة المقال الأصلية بالشعار فقط.
+    x-topic مطلوب، x-category و x-link (رابط مقال المدونة) اختياريان. */
+ if (url.pathname === "/api/queue/ig-share" && request.method === "POST") {
+  let topic = "", category = "", link = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); category = decodeURIComponent(request.headers.get("x-category") || ""); link = decodeURIComponent(request.headers.get("x-link") || ""); } catch (e) {}
+  topic = topic.slice(0, 120);
+  if (!topic) return json({ ok: false, error: "x-topic مطلوب" }, 400);
+  if (!category) category = "الثقافة والعلوم";
+
+  let content = await generateAutoContent(env, topic, category);
+  if (link) content += "\n\n📖 اقرأ المقال كاملاً: " + link;
+
+  const image = await findTopicImage(env, topic);
+  const { withLogo } = await import("./cardgen.js");
+  const logoImage = await withLogo(env, image);
+  const { publishToInstagram } = await import("./platforms.js");
+  const igId = await publishToInstagram(env, content, logoImage);
+
+  const out = { ok: true, id: igId, image: logoImage.url, logoOnly: !!logoImage.logoOnly, caption_start: content.slice(0, 140) };
+
+  try {
+   const { igContext } = await import("./video.js");
+   const c = await igContext(env);
+   const pr = await fetch(`${c.base}/${igId}?fields=permalink&access_token=${encodeURIComponent(c.token)}`);
+   const pd = await pr.json().catch(() => ({}));
+   if (pd.permalink) out.url = pd.permalink;
+  } catch (e) {}
+
+  const saved = await env.DB.prepare(
+   "INSERT INTO posts (content,post_type,status,published_at,image_url,image_page,image_author,image_license) VALUES (?,?,'published',CURRENT_TIMESTAMP,?,?,?,?)"
+  ).bind(content, category, image?.url || null, image?.page || null, image?.author || null, image?.license || null).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO auto_topics (topic,category) VALUES (?,?)").bind(topic, category).run();
+  await env.DB.prepare(
+   "INSERT INTO publish_logs (post_id,result,message,platforms) VALUES (?,'success',?,?)"
+  ).bind(saved.meta.last_row_id, "ig-share: " + igId, JSON.stringify({ instagram: { ok: true, id: igId } })).run();
+
+  return json(out);
  }
 
  /* تشخيص إنستغرام: ينشئ حاوية وسيط (بدون نشر) بصورة عامة ويرجع رد Graph كاملاً بلا توكنات */
