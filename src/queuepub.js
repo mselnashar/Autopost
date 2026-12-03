@@ -118,7 +118,7 @@ export async function handleQueue(request, env, url) {
   let topic = "";
   try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); } catch (e) {}
   const a = await generateArticle(env, topic.slice(0, 120), "عام");
-  return json({ ok: true, title: a.title, proofread: a.proofread, lead: a.body.replace(/<[^>]*>/g, " ").slice(0, 300) });
+  return json({ ok: true, words: a.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, h2: (a.body.match(/<h2>/g) || []).length, title: a.title, proofread: a.proofread, lead: a.body.replace(/<[^>]*>/g, " ").slice(0, 300) });
  }
 
  /* مقال تجريبي واحد فقط على بلوجر (لا مشاركة على فيسبوك) */

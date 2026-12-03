@@ -124,7 +124,20 @@ function buildBlogHtml(body, image) {
   '\n<p>تابعنا على فيسبوك: <a href="https://facebook.com/aqwwaal">facebook.com/aqwwaal</a></p>';
 }
 
+/* تسميات المدونة: مجموعة عربية صغيرة فقط، بدون ALL */
+const BLOG_LABELS = new Set(["تاريخ مصر", "التاريخ العربي", "التاريخ العالمي", "شخصيات مؤثرة", "الثقافة والعلوم", "ألغاز تاريخية", "قصص إنسانية"]);
+const LABEL_MAP = { "أحداث غيرت العالم": "التاريخ العالمي", "ألغاز واكتشافات": "ألغاز تاريخية", "الاقتصاد والحياة": "الثقافة والعلوم", "الحضارات والعادات": "الثقافة والعلوم", "الطبيعة والكون": "الثقافة والعلوم", "عام": "الثقافة والعلوم" };
+function normalizeBlogLabels(labels) {
+ const out = [];
+ for (const l of labels || []) {
+  const m = LABEL_MAP[l] || l;
+  if (BLOG_LABELS.has(m) && !out.includes(m)) out.push(m);
+ }
+ return out.length ? out : ["الثقافة والعلوم"];
+}
+
 async function publishBlogPost(env, { title, html, labels }) {
+ labels = normalizeBlogLabels(labels);
  const token = await getGoogleToken(env);
  const blogId = await getBlogId(env);
 
