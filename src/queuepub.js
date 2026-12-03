@@ -287,6 +287,13 @@ export async function handleQueue(request, env, url) {
    out.ig_id = c.id;
    out.host = new URL(c.base).host;
    const img = url.searchParams.get("image") || "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Transistorer_%28cropped%29.jpg/640px-Transistorer_%28cropped%29.jpg";
+   if (url.searchParams.get("list") === "1") {
+    const lr = await fetch(`${c.base}/${c.id}/media?fields=id,media_type,timestamp,caption,permalink&limit=15&access_token=${encodeURIComponent(c.token)}`);
+    const ld = await lr.json().catch(() => ({}));
+    out.recent = (ld.data || []).map(m => ({ id: m.id, type: m.media_type, at: m.timestamp, url: m.permalink, caption: String(m.caption || "").slice(0, 80) }));
+    out.recent_error = ld.error ? String(ld.error.message || "").slice(0, 160) : undefined;
+    return json(out);
+   }
    const r = await fetch(`${c.base}/${c.id}/media`, {
     method: "POST",
     body: new URLSearchParams({ image_url: img, caption: "اختبار", access_token: c.token })
