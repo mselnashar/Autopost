@@ -236,6 +236,30 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, title: article.title, url: blog.url, image: image ? { page: image.page, author: image.author, license: image.license } : null });
  }
 
+ /* تشخيص إنستغرام: ينشئ حاوية وسيط (بدون نشر) بصورة عامة ويرجع رد Graph كاملاً بلا توكنات */
+ if (url.pathname === "/api/queue/ig-debug" && request.method === "GET") {
+  const out = {};
+  try {
+   const { igContext } = await import("./video.js");
+   const c = await igContext(env);
+   out.mode = c.mode;
+   out.ig_id = c.id;
+   out.host = new URL(c.base).host;
+   const img = url.searchParams.get("image") || "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Transistorer_%28cropped%29.jpg/640px-Transistorer_%28cropped%29.jpg";
+   const r = await fetch(`${c.base}/${c.id}/media`, {
+    method: "POST",
+    body: new URLSearchParams({ image_url: img, caption: "اختبار", access_token: c.token })
+   });
+   const d = await r.json().catch(() => ({}));
+   out.container = {
+    http: r.status,
+    id: d.id || null,
+    error: d.error ? { code: d.error.code, subcode: d.error.error_subcode, type: d.error.type, message: String(d.error.message || "").slice(0, 200) } : null
+   };
+  } catch (e) { out.error = String(e.message || e).slice(0, 240); }
+  return json(out);
+ }
+
  /* إصلاح منشور منشور بالفعل: إزالة الماركداون من نص فيسبوك (تعديل في مكانه) + نشره على إنستغرام ببطاقة نظيفة.
     x-post-id اختياري؛ بدونه يُصلح آخر منشور منشور. */
  if (url.pathname === "/api/queue/post-fix" && request.method === "POST") {
