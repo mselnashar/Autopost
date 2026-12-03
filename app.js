@@ -239,58 +239,26 @@
         return;
       }
 
+      const table = document.createElement("table");
+      table.className = "tbl";
+      const head = document.createElement("tr");
+      ["المنشور", "الإجراء"].forEach(h => { const th = document.createElement("th"); th.textContent = h; head.append(th); });
+      table.append(head);
+
       data.items.forEach(post => {
-        const card = document.createElement("div");
-        card.className = "post";
-
-        const title = document.createElement("b");
-        title.textContent = "مسودة #" + post.id;
-
-        const thumb = document.createElement(post.image_url ? "img" : "div");
-
-        if (post.image_url) {
-          thumb.src = post.image_url;
-          thumb.alt = "";
-          thumb.loading = "lazy";
-        } else {
-          thumb.className = "muted";
-          thumb.textContent = "⚠️ لا توجد صورة لهذه المسودة";
-        }
-
-        const content = document.createElement("p");
-        content.textContent = post.content;
-
-        const actions = document.createElement("div");
-        actions.className = "row";
-
-        actions.append(
-          makeButton("نشر", "primary", () => publishDraft(post.id)),
-          makeButton("تعديل", "secondary", () => {
-            $("message").value = post.content;
-            preview();
-            showTab("create");
-          }),
-          makeButton("تغيير الصورة", "secondary", () => regenerateImage(post.id)),
-          makeButton("حذف", "danger", () => deleteDraft(post.id))
+        const tr = document.createElement("tr");
+        const td1 = document.createElement("td");
+        td1.textContent = String(post.content || "").replace(/\s+/g, " ").slice(0, 90) + (post.image_url ? "" : " (بلا صورة)");
+        const td2 = document.createElement("td");
+        td2.className = "nw";
+        td2.append(
+          makeButton("نشر", "primary sm", () => publishDraft(post.id)),
+          makeButton("حذف", "danger sm", () => deleteDraft(post.id))
         );
-
-        const schedRow = document.createElement("div");
-        schedRow.className = "row";
-
-        const dt = document.createElement("input");
-        dt.type = "datetime-local";
-        dt.step = 3600;
-        dt.style.flex = "1";
-        dt.title = "موعد النشر بتوقيت القاهرة";
-
-        schedRow.append(
-          dt,
-          makeButton("جدولة", "secondary", () => scheduleDraft(post.id, dt.value))
-        );
-
-        card.append(title, thumb, content, actions, schedRow);
-        box.append(card);
+        tr.append(td1, td2);
+        table.append(tr);
       });
+      box.append(table);
 
     } catch (error) {
       box.textContent = error.message;
@@ -579,7 +547,7 @@
         : "تفعيل النشر التلقائي";
 
       $("nextRun").textContent = data.nextRun
-        ? "الموعد القادم: " + new Date(data.nextRun).toLocaleString("ar-EG", {
+        ? new Date(data.nextRun).toLocaleString("ar-EG", {
             timeZone: "Africa/Cairo",
             weekday: "long",
             hour: "numeric",
@@ -1387,10 +1355,47 @@
     await loadPlatforms();
   }
 
+
+  /* ---------- نشر سريع من الرئيسية ---------- */
+
+  async function quickPublish(mode) {
+    const topic = $("topic").value.trim();
+    if (!topic) { showStatus("qpStatus", "اكتب الموضوع أولاً", "err"); return; }
+    const category = $("category").value;
+    const names = { both: "المقال والمنشور", blog: "المقال", post: "المنشور" };
+    if (!confirm("نشر " + names[mode] + " عن: " + topic + "؟")) return;
+    ["qpBoth", "qpBlog", "qpPost"].forEach(id => { $(id).disabled = true; });
+
+    try {
+      let text = "";
+      if (mode === "post") {
+        showStatus("qpStatus", "جاري كتابة المنشور وتجهيز البطاقة...");
+        const g = await api("/api/generate", "POST", { topic, category, length: "200 إلى 300 كلمة", extra: "" });
+        const p = await api("/api/publish-draft", "POST", { id: g.id });
+        text = "تم نشر المنشور على فيسبوك وإنستغرام";
+      } else {
+        showStatus("qpStatus", "جاري كتابة المقال والبحث عن صورة... قد يستغرق دقيقة");
+        const g = await api("/api/blog/generate", "POST", { topic, category });
+        const p = await api("/api/blog/publish", "POST", {
+          title: g.title, body: g.body, image: g.image || null, category, topic, share: mode === "both"
+        });
+        text = "تم نشر المقال:\n" + p.blog_url;
+        if (mode === "both") text += p.fb_id ? "\nوتم نشر المنشور على فيسبوك وإنستغرام" : "\nتعذر نشر المنشور: " + (p.fbError || "");
+      }
+      showStatus("qpStatus", text, "ok");
+      $("topic").value = "";
+      await Promise.all([stats(), loadAuto()]);
+    } catch (error) {
+      showStatus("qpStatus", error.message, "err");
+    } finally {
+      ["qpBoth", "qpBlog", "qpPost"].forEach(id => { $(id).disabled = false; });
+    }
+  }
+
   /* ---------- إتاحة الدوال لأزرار الصفحة ---------- */
 
   Object.assign(window, {
-    showTab, refreshAll, generate, saveDraft, publishText, copyText,
+    quickPublish, showTab, refreshAll, generate, saveDraft, publishText, copyText,
     clearEditor, loadDrafts, regenerateImage, deleteDraft, publishDraft,
     loadAuto, toggleAuto, setPreset, saveHours, saveRequireImage, testImage,
     storyFindImage, storyDraw, storyPublish, saveAutoStory,

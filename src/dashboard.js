@@ -110,6 +110,12 @@ details.card summary{margin:0;color:var(--t);font-size:16px}
 .tbl .st-failed{color:var(--err);font-weight:700}
 button.sm{min-height:34px;padding:4px 10px;font-size:13px;margin-inline-end:4px}
 .cal{display:block;overflow-x:auto}
+.pubgrid{display:grid;gap:10px;margin-top:16px}
+.pubgrid button{min-height:52px;font-size:16px;font-weight:700}
+.kv td:first-child{color:var(--m);white-space:nowrap;width:1%}
+.kv td.status{background:none;margin:0;border-radius:0;padding:9px 10px;font-size:14px;white-space:normal}
+.kv td.status.ok{background:none;color:var(--ok);font-weight:700}
+.kv td.status.err{background:none}
 .acat{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--b);padding:8px 0;font-size:14px}
 .acat:last-child,.apost:last-child{border-bottom:0}
 .apost{border-bottom:1px solid var(--b);padding:10px 0;font-size:14px}
@@ -147,9 +153,8 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 
 <nav class="tabs"><div class="wrap">
 <button data-tab="home" class="active" onclick="showTab('home')">الرئيسية</button>
-<button data-tab="create" onclick="showTab('create')">إنشاء</button>
 <button data-tab="drafts" onclick="showTab('drafts')">المسودات</button>
-<button data-tab="reels" onclick="showTab('reels')">فيديو</button>
+<button data-tab="reels" onclick="showTab('reels')">الفيديو</button>
 <button data-tab="settings" onclick="showTab('settings')">الإعدادات</button>
 </div></nav>
 
@@ -157,84 +162,104 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 
 <section id="tab-home" class="tab active">
 <div class="card">
-<div class="stats">
-<div class="stat"><strong id="total">—</strong>المنشورات</div>
-<div class="stat"><strong id="draftCount">—</strong>المسودات</div>
-<div class="stat"><strong id="publishedCount">—</strong>المنشورة</div>
-</div>
-</div>
-
-<div class="card">
-<h2>النشر التلقائي</h2>
-<div id="autoStatus" class="status">أدخل مفتاح الإدارة للبدء</div>
-<p id="nextRun" class="muted"></p>
-<button id="autoToggle" class="primary block" onclick="toggleAuto()">تفعيل النشر التلقائي</button>
-<details><summary>آخر المحاولات</summary><div id="autoLogs">—</div></details>
-</div>
-<div class="card">
-<h2>تقويم النشر</h2>
-<p class="muted">الأيام السبعة القادمة.</p>
-<div id="calGrid" class="cal"></div>
-</div>
-</section>
-
-<section id="tab-create" class="tab">
-<div class="card">
-<h2>إنشاء بالذكاء الاصطناعي</h2>
+<h2>نشر الآن</h2>
 <label>الموضوع</label>
 <input id="topic" placeholder="مثال: ابن الهيثم">
-<label>التصنيف</label>
+<label>القسم</label>
 <select id="category">
-<option>تاريخ مصر</option><option>التاريخ العربي</option>
-<option>التاريخ العالمي</option><option>شخصيات مؤثرة</option>
-<option>الثقافة والعلوم</option><option>قصص إنسانية</option>
-<option>ألغاز تاريخية</option>
+<option>تاريخ مصر</option><option>التاريخ العربي</option><option>التاريخ العالمي</option>
+<option>شخصيات مؤثرة</option><option>الثقافة والعلوم</option><option>ألغاز تاريخية</option><option>قصص إنسانية</option>
 </select>
-<details><summary>خيارات إضافية</summary>
-<label>الحجم</label>
-<select id="length">
-<option>100 إلى 150 كلمة</option>
-<option>200 إلى 300 كلمة</option>
-<option selected>400 إلى 600 كلمة</option>
-<option>600 إلى 800 كلمة</option>
-</select>
-<label>تعليمات إضافية</label>
-<input id="extra" placeholder="اختياري">
-</details>
-<button id="generateBtn" class="primary block" style="margin-top:14px" onclick="generate()">إنشاء المحتوى</button>
-<div id="aiStatus" class="status"></div>
+<div class="pubgrid">
+<button id="qpBoth" class="primary" onclick="quickPublish('both')">مقال ومنشور معاً</button>
+<button id="qpBlog" class="secondary" onclick="quickPublish('blog')">مقال على المدونة</button>
+<button id="qpPost" class="secondary" onclick="quickPublish('post')">منشور فيسبوك وإنستغرام</button>
+</div>
+<div id="qpStatus" class="status"></div>
 </div>
 
 <div class="card">
-<h2>المنشور</h2>
-<textarea id="message" placeholder="اكتب أو أنشئ منشوراً..."></textarea>
-<p id="wordCount" class="muted">0 كلمة</p>
-<div class="row">
-<button class="secondary" onclick="saveDraft()">حفظ مسودة</button>
-<button class="primary" onclick="publishText()">نشر الآن</button>
-<button class="secondary" onclick="copyText()">نسخ</button>
-<button class="danger" onclick="clearEditor()">مسح</button>
+<h2>الحالة</h2>
+<table class="tbl kv">
+<tr><td>النشر التلقائي</td><td id="autoStatus">—</td></tr>
+<tr><td>الموعد القادم</td><td id="nextRun">—</td></tr>
+<tr><td>المنشورات</td><td><span id="total">—</span> منشور، <span id="publishedCount">—</span> منشورة، <span id="draftCount">—</span> مسودة</td></tr>
+</table>
+<button id="autoToggle" class="secondary block" style="margin-top:12px" onclick="toggleAuto()">إيقاف النشر التلقائي</button>
 </div>
-<div id="publishStatus" class="status"></div>
+
+<div class="card">
+<h2>آخر عمليات النشر</h2>
+<div id="autoLogs">—</div>
 </div>
 </section>
 
 <section id="tab-drafts" class="tab">
 <div class="card">
 <h2>المجدولة</h2>
-<p class="muted">تُنشر تلقائياً في موعدها بتوقيت القاهرة.</p>
-<div id="scheduledList">أدخل مفتاح الإدارة للبدء</div>
+<div id="scheduledList">—</div>
+</div>
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<h2>المسودات</h2>
+<button class="secondary sm" onclick="loadDrafts()">تحديث</button>
+</div>
+<div id="drafts">—</div>
+</div>
+</section>
+
+<section id="tab-reels" class="tab">
+<div class="card">
+<h2>نشر ريلز</h2>
+<p class="muted">فيديو رأسي 9:16، يفضّل mp4، بدقة 540p فأعلى. الحد الأقصى 60 ميغابايت.</p>
+<label for="reelFile">ملف الفيديو</label>
+<label for="reelFile" class="filebtn">اختر الفيديو</label>
+<input id="reelFile" class="filein" type="file" accept="video/*" onchange="reelPick()">
+<div id="reelInfo" class="muted"></div>
+<label>الوصف (حتى 800 حرف)</label>
+<textarea id="reelCaption" maxlength="800" style="min-height:110px" placeholder="وصف الريلز مع الوسوم"></textarea>
+<button id="reelPublishBtn" class="primary block" style="margin-top:12px" onclick="reelPublish()" disabled>نشر الريلز</button>
+<button id="reelPublishAllBtn" class="secondary block" style="margin-top:8px" onclick="reelPublishAll()" disabled>نشر على كل المنصات المفعّلة</button>
+<div id="reelStatus" class="status"></div>
+<div id="reelPlatforms"></div>
+<button id="reelCheckBtn" class="secondary block" style="display:none;margin-top:8px" onclick="reelCheck()">فحص حالة المعالجة</button>
+</div>
+</section>
+
+<section id="tab-settings" class="tab">
+<div class="card">
+<h2>مواعيد النشر التلقائي</h2>
+<p class="muted">بتوقيت القاهرة. اضغط الساعة: مرة = منشور فيسبوك، مرتان (أخضر ✍) = منشور + مقال على المدونة، ثلاث = إلغاء.</p>
+<div class="row" style="margin-top:0">
+<button class="secondary" onclick="setPreset([8,13,19,22])">4 يومياً (الحالي)</button>
+<button class="secondary" onclick="setPreset([8,14,20])">3 يومياً</button>
+<button class="secondary" onclick="setPreset([12])">1 يومياً</button>
+</div>
+<div id="hoursGrid" class="hours"></div>
+<p id="hoursSummary" class="muted"></p>
+<button class="primary block" onclick="saveHours()">حفظ المواعيد</button>
+<div id="hoursStatus" class="status"></div>
 </div>
 
 
 <div class="card">
-<div style="display:flex;justify-content:space-between;align-items:center">
-<h2>المسودات</h2>
-<button class="secondary" onclick="loadDrafts()">تحديث</button>
+<h2>النشر على منصات أخرى</h2>
+<p class="muted">يُنشر مع كل منشور فيسبوك على المنصات المفعّلة.</p>
+<label class="switch"><input type="checkbox" id="pfInstagram" onchange="togglePlatform('instagram')"> إنستغرام <span id="pfInstagramState" class="muted"></span></label>
+<label class="switch"><input type="checkbox" id="pfTelegram" onchange="togglePlatform('telegram')"> قناة تيليجرام <span id="pfTelegramState" class="muted"></span></label>
+<label class="switch"><input type="checkbox" id="pfX" onchange="togglePlatform('x')"> إكس (تويتر) <span id="pfXState" class="muted"></span></label>
+<label class="switch"><input type="checkbox" id="pfYoutube" onchange="togglePlatform('youtube')"> يوتيوب (فيديو) <span id="pfYoutubeState" class="muted"></span> <a id="ytConnect" href="#" style="margin-inline-start:8px">ربط يوتيوب</a></label>
+<label class="switch"><input type="checkbox" id="pfTiktok" onchange="togglePlatform('tiktok')"> تيك توك (فيديو) <span id="pfTiktokState" class="muted"></span> <a id="ttConnect" href="#" style="margin-inline-start:8px">ربط تيك توك</a></label>
+<p class="muted">فيديوهات إكس المجانية محدودة بنحو ١٤٠ ثانية، وفيديوهات تيك توك تُنشر خاصة حتى اعتماد التطبيق. يوتيوب وتيك توك يحتاجان الربط بحسابك أولاً.</p>
+<div id="pfStatus" class="status"></div>
 </div>
-<div id="drafts">أدخل مفتاح الإدارة ثم اضغط تحديث.</div>
-</div>
+
+
+
 </section>
+
+<div hidden>
+
 
 <div hidden>
 <section id="tab-blog" class="tab">
@@ -296,24 +321,6 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </section>
 </div>
 
-<section id="tab-reels" class="tab">
-<div class="card">
-<h2>نشر ريلز</h2>
-<p class="muted">فيديو رأسي 9:16، يفضّل mp4، بدقة 540p فأعلى. الحد الأقصى 60 ميغابايت.</p>
-<label for="reelFile">ملف الفيديو</label>
-<label for="reelFile" class="filebtn">اختر الفيديو</label>
-<input id="reelFile" class="filein" type="file" accept="video/*" onchange="reelPick()">
-<div id="reelInfo" class="muted"></div>
-<label>الوصف (حتى 800 حرف)</label>
-<textarea id="reelCaption" maxlength="800" style="min-height:110px" placeholder="وصف الريلز مع الوسوم"></textarea>
-<button id="reelPublishBtn" class="primary block" style="margin-top:12px" onclick="reelPublish()" disabled>نشر الريلز</button>
-<button id="reelPublishAllBtn" class="secondary block" style="margin-top:8px" onclick="reelPublishAll()" disabled>نشر على كل المنصات المفعّلة</button>
-<div id="reelStatus" class="status"></div>
-<div id="reelPlatforms"></div>
-<button id="reelCheckBtn" class="secondary block" style="display:none;margin-top:8px" onclick="reelCheck()">فحص حالة المعالجة</button>
-</div>
-</section>
-
 <div hidden>
 <section id="tab-analytics" class="tab">
 <div class="card">
@@ -346,82 +353,12 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </section>
 </div>
 
-<section id="tab-settings" class="tab">
-<div class="card">
-<h2>مواعيد النشر التلقائي</h2>
-<p class="muted">بتوقيت القاهرة. اضغط الساعة: مرة = منشور فيسبوك، مرتان (أخضر ✍) = منشور + مقال على المدونة، ثلاث = إلغاء.</p>
-<div class="row" style="margin-top:0">
-<button class="secondary" onclick="setPreset([8,13,19,22])">4 يومياً (الحالي)</button>
-<button class="secondary" onclick="setPreset([8,14,20])">3 يومياً</button>
-<button class="secondary" onclick="setPreset([12])">1 يومياً</button>
-</div>
-<div id="hoursGrid" class="hours"></div>
-<p id="hoursSummary" class="muted"></p>
-<button class="primary block" onclick="saveHours()">حفظ المواعيد</button>
-<div id="hoursStatus" class="status"></div>
-</div>
 
-
-<div class="card">
-<h2>النشر على منصات أخرى</h2>
-<p class="muted">يُنشر مع كل منشور فيسبوك على المنصات المفعّلة.</p>
-<label class="switch"><input type="checkbox" id="pfInstagram" onchange="togglePlatform('instagram')"> إنستغرام <span id="pfInstagramState" class="muted"></span></label>
-<label class="switch"><input type="checkbox" id="pfTelegram" onchange="togglePlatform('telegram')"> قناة تيليجرام <span id="pfTelegramState" class="muted"></span></label>
-<label class="switch"><input type="checkbox" id="pfX" onchange="togglePlatform('x')"> إكس (تويتر) <span id="pfXState" class="muted"></span></label>
-<label class="switch"><input type="checkbox" id="pfYoutube" onchange="togglePlatform('youtube')"> يوتيوب (فيديو) <span id="pfYoutubeState" class="muted"></span> <a id="ytConnect" href="#" style="margin-inline-start:8px">ربط يوتيوب</a></label>
-<label class="switch"><input type="checkbox" id="pfTiktok" onchange="togglePlatform('tiktok')"> تيك توك (فيديو) <span id="pfTiktokState" class="muted"></span> <a id="ttConnect" href="#" style="margin-inline-start:8px">ربط تيك توك</a></label>
-<p class="muted">فيديوهات إكس المجانية محدودة بنحو ١٤٠ ثانية، وفيديوهات تيك توك تُنشر خاصة حتى اعتماد التطبيق. يوتيوب وتيك توك يحتاجان الربط بحسابك أولاً.</p>
-<div id="pfStatus" class="status"></div>
+<div id="calGrid"></div><div id="topicsList"></div><span id="builtinCount"></span><span id="fallbackCount"></span><input type="checkbox" id="requireImage"><input type="checkbox" id="autoStory"><input type="checkbox" id="useBuiltin">
 </div>
-
-
-<details class="card"><summary><b>إعدادات متقدمة</b> (المواضيع والتنبيهات والصور)</summary>
-<div class="card">
-<h2>المواضيع التلقائية</h2>
-<p class="muted">مواضيعك تُستخدم أولاً، ثم القائمة المدمجة (<b id="builtinCount">0</b> موضوعاً).</p>
-<label class="switch"><input type="checkbox" id="useBuiltin" onchange="saveBuiltin()"> استخدام القائمة المدمجة</label>
-<label>التصنيف</label>
-<select id="topicCategory">
-<option>شخصيات مؤثرة</option><option>تاريخ مصر</option>
-<option>التاريخ العربي</option><option>التاريخ العالمي</option>
-<option>ألغاز واكتشافات</option><option>الثقافة والعلوم</option>
-<option>الطبيعة والكون</option><option>الحضارات والعادات</option>
-<option>قصص إنسانية</option><option>أحداث غيرت العالم</option>
-<option>الاقتصاد والحياة</option>
-</select>
-<label>المواضيع (موضوع في كل سطر)</label>
-<textarea id="topicsText" style="min-height:110px" placeholder="نجيب محفوظ وجائزة نوبل&#10;قصة بناء الهرم الأكبر"></textarea>
-<button class="primary block" style="margin-top:10px" onclick="addTopics()">إضافة المواضيع</button>
-<div id="topicsStatus" class="status"></div>
-<div id="topicsList"></div>
-</div>
-<div class="card">
-<h2>التنبيهات</h2>
-<p class="muted">تصلك رسالة على تيليجرام عند فشل أي نشر تلقائي.</p>
-<div id="notifyStatus" class="status"></div>
-<button class="secondary block" style="margin-top:10px" onclick="testNotify()">إرسال تنبيه تجريبي</button>
-</div>
-<div class="card">
-<h2>الصور</h2>
-<label class="switch"><input type="checkbox" id="requireImage" onchange="saveRequireImage()"> عدم النشر بدون صورة</label>
-<p class="muted" style="margin-top:14px">الصور الاحتياطية: <b id="fallbackCount">0</b> — تُستخدم عندما لا يجد البحث صورة مناسبة.</p>
-<input id="fallbackUrl" placeholder="رابط صفحة ملف من commons.wikimedia.org">
-<button class="secondary block" style="margin-top:8px" onclick="addFallback()">إضافة صورة احتياطية</button>
-<div id="fallbackStatus" class="status"></div>
-<details><summary>اختبار البحث عن صورة</summary>
-<label>الموضوع</label>
-<input id="imageTestTopic" value="ابن الهيثم وأثره في المنهج العلمي">
-<button class="secondary block" style="margin-top:10px" onclick="testImage()">ابحث</button>
-<div id="imageTestResult" class="status"></div>
-<img id="imageTestPreview" alt="">
-</details>
-</div>
-</details>
-</section>
-
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v1.6.0/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.0/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";

@@ -27,6 +27,7 @@ import { autoDraftEnabled, publishStoredPost } from "./auto.js";
 import { scanAnalytics, analyticsOverview, categoryPerformance } from "./analytics.js";
 import { platformsStatus, publishExtraPlatforms, platformEnabled } from "./platforms.js";
 import { publishVideoPlatforms, videoPlatformsStatus, getSetting, setSetting, ytConfigured, ttConfigured } from "./video.js";
+import { withCard } from "./cardgen.js";
 import { stageVideo, serveMedia, deleteMedia } from "./media.js";
 import { handleQueue, queueAuthorized } from "./queuepub.js";
 import { html } from "./dashboard.js";
@@ -483,9 +484,10 @@ export async function handleRequest(request, env) {
      if (await requireImage(env)) throw e;
     }
 
-    const fb = await publishPost(env, message, image);
+    const pubImage = await withCard(env, image, { title: topic, content: message, category: "الثقافة والعلوم" });
+    const fb = await publishPost(env, message, pubImage);
 
-    const extras = await publishExtraPlatforms(env, message, image);
+    const extras = await publishExtraPlatforms(env, message, pubImage);
 
     await env.DB.prepare(
      "INSERT INTO posts (content,status,facebook_post_id,published_at,image_url,image_page,image_author,image_license) VALUES (?,'published',?,CURRENT_TIMESTAMP,?,?,?,?)"
@@ -715,7 +717,9 @@ export async function handleRequest(request, env) {
       const teaser = await generateAutoContent(env, topic, category);
       const content = teaser + "\n\n📖 اقرأ المقال كاملاً: " + blog.url;
 
-      fbId = await publishPost(env, content, image);
+      const pubImage = await withCard(env, image, { title, content: teaser, category });
+      fbId = await publishPost(env, content, pubImage);
+      try { await publishExtraPlatforms(env, content, pubImage); } catch (e) { console.log("extras:", e.message); }
 
       await env.DB.prepare(
        "INSERT INTO posts (content,post_type,status,facebook_post_id,published_at,image_url,image_page,image_author,image_license) VALUES (?,?,'published',?,CURRENT_TIMESTAMP,?,?,?,?)"
