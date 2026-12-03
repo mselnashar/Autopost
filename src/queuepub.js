@@ -121,6 +121,31 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, words: a.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, h2: (a.body.match(/<h2>/g) || []).length, title: a.title, proofread: a.proofread, lead: a.body.replace(/<[^>]*>/g, " ").slice(0, 300) });
  }
 
+ /* إعادة كتابة مقال قديم في مكانه (نفس الرابط والتسميات) مع حفظ نسخة قديمة في D1 */
+ if (url.pathname === "/api/queue/blog-rewrite" && request.method === "POST") {
+  const id = request.headers.get("x-id") || "";
+  if (!/^\d+$/.test(id)) return json({ ok: false, error: "x-id غير صحيح" }, 400);
+  let topic = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); } catch (e) {}
+  topic = topic.slice(0, 120);
+  if (!topic) return json({ ok: false, error: "x-topic مطلوب" }, 400);
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${id}`;
+  const old = await (await fetch(base, { headers: { Authorization: "Bearer " + t } })).json();
+  if (!old.id) return json({ ok: false, error: old.error?.message || "المقال غير موجود" }, 404);
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS blog_backups (id TEXT, title TEXT, labels TEXT, content TEXT, saved_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+  const had = await env.DB.prepare("SELECT 1 x FROM blog_backups WHERE id=?").bind(id).first();
+  if (!had) await env.DB.prepare("INSERT INTO blog_backups (id,title,labels,content) VALUES (?,?,?,?)").bind(id, old.title || "", JSON.stringify(old.labels || []), old.content || "").run();
+  const category = (old.labels || [])[0] || "الثقافة والعلوم";
+  const article = await generateArticle(env, topic, category);
+  let image = null;
+  try { image = await findTopicImage(env, topic); } catch (e) {}
+  const r = await fetch(base, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ title: article.title, content: buildBlogHtml(article.body, image) }) });
+  const d = await r.json();
+  return json({ http: r.status, id, url: d.url, title: d.title, labels: d.labels || [], words: article.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, image: !!image, error: d.error?.message });
+ }
+
  /* نشر مقال موسّع على المدونة فقط (بدون فيسبوك) بموضوع وتصنيف محددين */
  if (url.pathname === "/api/queue/blog-publish" && request.method === "POST") {
   let topic = "", category = "";
