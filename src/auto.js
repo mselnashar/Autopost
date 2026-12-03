@@ -19,6 +19,7 @@ import { findTopicImage, requireImage, isCreditFree, saveImageToPost } from "./i
 import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { publishPost, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify } from "./notify.js";
+import { callGemini } from "./gemini.js";
 import { publishExtraPlatforms } from "./platforms.js";
 import { withCard, withLogo } from "./cardgen.js";
 
@@ -316,7 +317,7 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
 
  try {
   const p = await env.DB.prepare(
-   "SELECT id,content,post_type,image_url,image_page,image_author,image_license FROM posts WHERE id=?"
+   "SELECT id,content,post_type,image_url,image_page,image_author,image_license,topic FROM posts WHERE id=?"
   ).bind(id).first();
 
   /* نص نظيف من أي ماركداون قبل النشر (يُحفظ أيضاً حتى تبقى المسودة نظيفة) */
@@ -349,6 +350,14 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
   await env.DB.prepare(
    "INSERT INTO publish_logs (post_id,result,message,fb_post_id,image_url,platforms) VALUES (?,'success',?,?,?,?)"
   ).bind(id, fb, fb, image?.url || null, JSON.stringify(extras.results)).run();
+
+  /* تسجيل الموضوع كمستخدم حتى لا يتكرر خلال 30 يوماً */
+  try {
+   await env.DB.prepare("INSERT OR IGNORE INTO auto_topics (topic,category) VALUES (?,?)")
+    .bind(String(p.topic || topicFromContent(content)).slice(0, 160), String(p.post_type || "").slice(0, 60)).run();
+  } catch (e) {
+   console.log("topic record:", e.message);
+  }
 
   return fb;
  } catch (e) {
@@ -395,4 +404,95 @@ async function runDueScheduledPosts(env, now = new Date()) {
  return published;
 }
 
-export { pickTopic, autoDraftEnabled, runAutomaticPost, publishStoredPost, runDueScheduledPosts };
+/* ---------- توسيع قائمة المواضيع تلقائياً ---------- */
+
+const TOPUP_MIN_DEFAULT = 40;   /* أقل عدد مواضيع فريش قبل التوليد */
+const TOPUP_BATCH = 8;          /* مواضيع لكل نداء Gemini */
+const TOPUP_BATCHES = 3;        /* عدد النداءات في الدورة */
+const TOPUP_MAX = 30;           /* أقصى عدد مواضيع في الدورة */
+
+async function topicPoolStats(env) {
+ const custom = ((await env.DB.prepare("SELECT topic FROM custom_topics").all()).results || []).map(r => r.topic);
+ const old = ((await env.DB.prepare("SELECT topic FROM auto_topics ORDER BY id DESC LIMIT 30").all()).results || []).map(r => r.topic);
+ const sched = ((await env.DB.prepare("SELECT topic FROM posts WHERE status='scheduled' AND topic IS NOT NULL AND topic<>''").all()).results || []).map(r => r.topic);
+ const used = new Set([...old, ...sched]);
+ const fresh = custom.filter(t => !used.has(t));
+ return { custom: custom.length, fresh: fresh.length };
+}
+
+/* يضيف مواضيع جديدة لقائمة الاختيار عند قلّة الفريش. أي فشل لا يوقف النشر. */
+async function topUpTopicsIfNeeded(env) {
+ try {
+  await ensureAutoSchema(env.DB);
+
+  const st = await topicPoolStats(env);
+  const minRow = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='topics_min_fresh'").first();
+  const min = Number(minRow?.value || TOPUP_MIN_DEFAULT) || TOPUP_MIN_DEFAULT;
+
+  if (st.fresh >= min) return { ok: true, skipped: "enough", ...st };
+
+  const lastRow = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='topics_topped_at'").first();
+  const last = lastRow?.value ? Date.parse(lastRow.value) : 0;
+
+  if (last && Date.now() - last < 20 * 3600 * 1000) return { ok: true, skipped: "recent", ...st };
+
+  const cats = ((await env.DB.prepare("SELECT category,count(*) n FROM custom_topics GROUP BY category ORDER BY n DESC").all()).results || []).map(r => r.category);
+
+  if (!cats.length) return { ok: false, error: "لا توجد تصنيفات في custom_topics" };
+
+  const have = new Set(((await env.DB.prepare("SELECT topic FROM custom_topics").all()).results || []).map(r => r.topic));
+  const usedAll = new Set(((await env.DB.prepare("SELECT topic FROM auto_topics").all()).results || []).map(r => r.topic));
+
+  let added = 0;
+
+  for (let b = 0; b < TOPUP_BATCHES && added < TOPUP_MAX; b++) {
+   const prompt =
+    "أنت محرر محتوى لصفحة عربية تهتم بالتاريخ والثقافة والعلوم. اقترح " + TOPUP_BATCH + " موضوعاً جديداً ومتنوعاً لمنشورات قصيرة، بصيغة سؤال أو عنوان جذاب من 5 إلى 12 كلمة، بشرط الدقة وعدم التكرار.\n" +
+    "اختر لكل موضوع تصنيفاً من هذه القائمة فقط: " + cats.slice(0, 12).join("، ") + "\n" +
+    "أخرج كل موضوع في سطر واحد بالصيغة: التصنيف|الموضوع\n" +
+    "بدون ترقيم ولا شرح ولا أي نص إضافي.";
+
+   const d = await callGemini(env, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.9, maxOutputTokens: 900 }
+   }, { attempts: 2 });
+
+   const txt = (d.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("");
+   const lines = txt.split("\n").map(x => x.trim()).filter(x => x.includes("|"));
+
+   for (const line of lines) {
+    const i = line.indexOf("|");
+    const cat = String(line.slice(0, i)).replace(/^[-*\d.\s]+/, "").trim().slice(0, 40);
+    const topic = String(line.slice(i + 1)).replace(/^[-*\d.\s]+/, "").trim().slice(0, 120);
+
+    if (topic.length < 8 || have.has(topic) || usedAll.has(topic)) continue;
+
+    const r = await env.DB.prepare("INSERT OR IGNORE INTO custom_topics (category,topic) VALUES (?,?)")
+     .bind(cats.includes(cat) ? cat : cats[0], topic).run();
+
+    if (r.meta?.changes) { added++; have.add(topic); }
+   }
+  }
+
+  await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('topics_topped_at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+   .bind(new Date().toISOString()).run();
+
+  if (added) {
+   await env.DB.prepare("INSERT INTO auto_settings (key,value) VALUES ('topics_added_total','0') ON CONFLICT(key) DO NOTHING").run();
+   await env.DB.prepare("UPDATE auto_settings SET value=CAST(CAST(value AS INTEGER)+? AS TEXT) WHERE key='topics_added_total'").bind(added).run();
+   await notify(env, "🌱 توسيع قائمة المواضيع: أضفت " + added + " موضوع جديد (الفريش كان " + st.fresh + ")");
+  }
+
+  return { ok: true, added, before: st };
+ } catch (e) {
+  const msg = String(e.message || e).slice(0, 300);
+
+  try {
+   await notify(env, "⚠️ تعذر توسيع قائمة المواضيع: " + msg + "\nالنشر مستمر عادي.");
+  } catch (x) {}
+
+  return { ok: false, error: msg };
+ }
+}
+
+export { pickTopic, autoDraftEnabled, runAutomaticPost, publishStoredPost, runDueScheduledPosts, topUpTopicsIfNeeded, topicPoolStats };
