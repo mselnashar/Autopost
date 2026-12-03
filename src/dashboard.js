@@ -163,6 +163,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 
 <nav class="tabs"><div class="wrap">
 <button data-tab="home" class="active" onclick="showTab('home')">الرئيسية</button>
+<button data-tab="scheduled" onclick="showTab('scheduled')">المجدولة</button>
 <button data-tab="drafts" onclick="showTab('drafts')">المسودات</button>
 <button data-tab="reels" onclick="showTab('reels')">الفيديو</button>
 <button data-tab="settings" onclick="showTab('settings')">الإعدادات</button>
@@ -204,11 +205,15 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </section>
 
-<section id="tab-drafts" class="tab">
+<section id="tab-scheduled" class="tab">
 <div class="card">
-<h2>المجدولة</h2>
+<h2>المنشورات المجدولة</h2>
+<p class="muted">تُنشر تلقائياً في موعدها بتوقيت القاهرة.</p>
 <div id="scheduledList">—</div>
 </div>
+</section>
+
+<section id="tab-drafts" class="tab">
 <div class="card">
 <div style="display:flex;justify-content:space-between;align-items:center">
 <h2>المسودات</h2>
@@ -368,7 +373,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.1/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.2/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";
