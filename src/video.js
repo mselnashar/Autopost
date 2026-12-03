@@ -649,5 +649,5 @@ async function videoPlatformsStatus(env) {
 export {
  publishVideoPlatforms, videoPlatformsStatus, checkVideoPlatformsHealth,
  publishVideoToYouTube, publishVideoToInstagram, publishVideoToX, publishVideoToTikTok,
- getSetting, setSetting, ytConfigured, ttConfigured, igContext, refreshIgToken
+ ytAccessToken, getSetting, setSetting, ytConfigured, ttConfigured, igContext, refreshIgToken
 };

@@ -57,6 +57,39 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, health: out });
  }
 
+ /* قناة يوتيوب (قراءة فقط) */
+ if (url.pathname === "/api/queue/yt-channel" && request.method === "GET") {
+  const { ytAccessToken } = await import("./video.js");
+  const t = await ytAccessToken(env);
+  const r = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { headers: { Authorization: "Bearer " + t } });
+  const d = await r.json();
+  return json({ http: r.status, items: (d.items || []).map(x => ({ id: x.id, title: x.snippet?.title, customUrl: x.snippet?.customUrl })), error: d.error?.message });
+ }
+
+ /* قائمة المقالات مع التسميات (قراءة فقط) */
+ if (url.pathname === "/api/queue/blog-list" && request.method === "GET") {
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts?maxResults=500&fetchBodies=false&fetchImages=false&status=live&status=draft&status=scheduled&view=ADMIN`, { headers: { Authorization: "Bearer " + t } });
+  const d = await r.json();
+  return json({ http: r.status, count: (d.items || []).length, items: (d.items || []).map(x => ({ id: x.id, title: x.title, url: x.url, status: x.status, published: x.published, labels: x.labels || [] })), error: d.error?.message });
+ }
+
+ /* ضبط تسميات مقال (التسميات فقط) */
+ if (url.pathname === "/api/queue/blog-labels" && request.method === "POST") {
+  const id = request.headers.get("x-id") || "";
+  if (!/^\d+$/.test(id)) return json({ ok: false, error: "x-id غير صحيح" }, 400);
+  const labels = (await request.json()).labels;
+  if (!Array.isArray(labels) || labels.some(l => typeof l !== "string" || !l.trim())) return json({ ok: false, error: "labels غير صحيحة" }, 400);
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${id}`;
+  const before = await (await fetch(base + "?fetchBody=false", { headers: { Authorization: "Bearer " + t } })).json();
+  const r = await fetch(base, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ labels }) });
+  const d = await r.json();
+  return json({ http: r.status, id, title: d.title, before: before.labels || [], after: d.labels || [], error: d.error?.message });
+ }
+
  /* قراءة مقال من بلوجر (للتشخيص) */
  if (url.pathname === "/api/queue/blog-get" && request.method === "GET") {
   const t = await getGoogleToken(env);
