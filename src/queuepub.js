@@ -287,6 +287,14 @@ export async function handleQueue(request, env, url) {
    out.ig_id = c.id;
    out.host = new URL(c.base).host;
    const img = url.searchParams.get("image") || "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Transistorer_%28cropped%29.jpg/640px-Transistorer_%28cropped%29.jpg";
+   const mid = url.searchParams.get("media");
+   if (mid && /^\d+$/.test(mid)) {
+    const mr = await fetch(`${c.base}/${mid}?fields=id,media_type,timestamp,permalink,caption&access_token=${encodeURIComponent(c.token)}`);
+    const md = await mr.json().catch(() => ({}));
+    out.media = md.error ? undefined : { id: md.id, type: md.media_type, at: md.timestamp, url: md.permalink, caption: String(md.caption || "").slice(0, 120) };
+    out.media_error = md.error ? String(md.error.message || "").slice(0, 160) : undefined;
+    return json(out);
+   }
    if (url.searchParams.get("list") === "1") {
     const lr = await fetch(`${c.base}/${c.id}/media?fields=id,media_type,timestamp,caption,permalink&limit=15&access_token=${encodeURIComponent(c.token)}`);
     const ld = await lr.json().catch(() => ({}));
