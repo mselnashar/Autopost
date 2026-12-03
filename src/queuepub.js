@@ -121,6 +121,19 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, words: a.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, h2: (a.body.match(/<h2>/g) || []).length, title: a.title, proofread: a.proofread, lead: a.body.replace(/<[^>]*>/g, " ").slice(0, 300) });
  }
 
+ /* نشر مقال موسّع على المدونة فقط (بدون فيسبوك) بموضوع وتصنيف محددين */
+ if (url.pathname === "/api/queue/blog-publish" && request.method === "POST") {
+  let topic = "", category = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); category = decodeURIComponent(request.headers.get("x-category") || ""); } catch (e) {}
+  topic = topic.slice(0, 120);
+  if (!topic || !category) return json({ ok: false, error: "x-topic و x-category مطلوبان" }, 400);
+  const article = await generateArticle(env, topic, category);
+  let image = null;
+  try { image = await findTopicImage(env, topic); } catch (e) {}
+  const blog = await publishBlogPost(env, { title: article.title, html: buildBlogHtml(article.body, image), labels: [category] });
+  return json({ ok: true, title: article.title, url: blog.url, words: article.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, image: !!image });
+ }
+
  /* مقال تجريبي واحد فقط على بلوجر (لا مشاركة على فيسبوك) */
  if (url.pathname === "/api/queue/blog-test" && request.method === "POST") {
   const done = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='blog_test_done'").first();
