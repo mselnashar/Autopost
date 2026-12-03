@@ -394,7 +394,7 @@ export async function handleQueue(request, env, url) {
   }
   const r = await fetch(`https://graph.facebook.com/v21.0/${fid}?fields=id,description,created_time,length,permalink_url,source&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
   const d = await r.json().catch(() => ({}));
-  return json({ ok: !d.error, video: d.error ? undefined : { id: d.id, description: String(d.description || "").slice(0, 120), created_time: d.created_time, length: d.length, permalink_url: d.permalink_url, has_source: !!d.source }, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
+  return json({ ok: !d.error, video: d.error ? undefined : { id: d.id, description: String(d.description || "").slice(0, 120), created_time: d.created_time, length: d.length, permalink_url: d.permalink_url, source: d.source }, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
  }
 
  if (url.pathname !== "/api/queue/publish" || request.method !== "POST") return json({ ok: false, error: "غير موجود" }, 404);
