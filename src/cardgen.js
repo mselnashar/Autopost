@@ -1,0 +1,55 @@
+/* ربط بطاقة أقوال بخط النشر: يرسم البطاقة ويحفظها في R2 ويرجع صورة جاهزة للنشر على فيسبوك وإنستغرام.
+   أي فشل يرجع الصورة الأصلية دون أن يوقف النشر. */
+import wasm from "@resvg/resvg-wasm/index_bg.wasm";
+import amiriBold from "./assets/amiri-bold.ttf";
+import tajawalReg from "./assets/tajawal-regular.ttf";
+import tajawalBold from "./assets/tajawal-bold.ttf";
+import logo from "./assets/logo.png";
+import { renderCard } from "./card.js";
+import { fetchWikiImage } from "./images.js";
+import { normalizeBlogLabels } from "./blog.js";
+
+const ORIGIN = "https://aqwal-bot.mselnashar.workers.dev";
+
+function summaryFrom(content, title) {
+ const lines = String(content || "")
+  .replace(/https?:\/\/\S+/g, " ")
+  .split("\n")
+  .map(x => x.replace(/[#@][^\s]+/g, " ").replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, " ").replace(/\s+/g, " ").trim())
+  .filter(x => x.length > 12 && !x.startsWith("اقرأ المقال") && x !== title);
+ let s = lines[0] || "";
+ if (s.length > 130) {
+  const cut = s.slice(0, 130);
+  const i = Math.max(cut.lastIndexOf("."), cut.lastIndexOf("،"), cut.lastIndexOf(" "));
+  s = cut.slice(0, i > 60 ? i : 130);
+ }
+ return s;
+}
+
+async function withCard(env, image, { title, content, category }) {
+ if (!image?.url || !env.MEDIA) return image;
+ try {
+  const res = await fetchWikiImage(image.url);
+  const blob = await res.blob();
+  if (!blob.type.startsWith("image/") || blob.size > 8 * 1024 * 1024) return image;
+  const cat = normalizeBlogLabels([category])[0];
+  const png = await renderCard(
+   { wasm, fonts: [amiriBold, tajawalReg, tajawalBold], logo },
+   {
+    title: String(title || "").slice(0, 110),
+    summary: summaryFrom(content, title),
+    category: cat,
+    photoBytes: new Uint8Array(await blob.arrayBuffer()),
+    photoMime: blob.type
+   }
+  );
+  const key = "card-" + crypto.randomUUID() + ".png";
+  await env.MEDIA.put(key, png, { httpMetadata: { contentType: "image/png" } });
+  return { ...image, url: ORIGIN + "/media/" + key, card: true, original: image.url };
+ } catch (e) {
+  console.log("card:", e.message);
+  return image;
+ }
+}
+
+export { withCard, summaryFrom };

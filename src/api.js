@@ -113,7 +113,7 @@ export async function handleRequest(request, env) {
    return new Response("Not Found", { status: 404 });
   }
 
-  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health" || url.pathname === "/api/queue/blog-test" || url.pathname === "/api/queue/blog-dry" || url.pathname === "/api/queue/blog-get" || url.pathname === "/api/queue/blog-title" || url.pathname === "/api/queue/blog-list" || url.pathname === "/api/queue/yt-channel" || url.pathname === "/api/queue/blog-labels" || url.pathname === "/api/queue/blog-publish" || url.pathname === "/api/queue/blog-rewrite" || url.pathname === "/api/queue/blog-reimage" || url.pathname === "/api/queue/blog-setimage") && queueAuthorized(request, env)) {
+  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health" || url.pathname === "/api/queue/blog-test" || url.pathname === "/api/queue/blog-dry" || url.pathname === "/api/queue/blog-get" || url.pathname === "/api/queue/blog-title" || url.pathname === "/api/queue/blog-list" || url.pathname === "/api/queue/yt-channel" || url.pathname === "/api/queue/blog-labels" || url.pathname === "/api/queue/blog-publish" || url.pathname === "/api/queue/blog-rewrite" || url.pathname === "/api/queue/blog-reimage" || url.pathname === "/api/queue/blog-setimage" || url.pathname === "/api/queue/card-test") && queueAuthorized(request, env)) {
    try {
     return await handleQueue(request, env, url);
    } catch (e) {

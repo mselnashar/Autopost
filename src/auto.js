@@ -20,6 +20,7 @@ import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { publishPost, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify } from "./notify.js";
 import { publishExtraPlatforms } from "./platforms.js";
+import { withCard } from "./cardgen.js";
 
 /* ---------- اختيار موضوع النشر التلقائي ---------- */
 
@@ -147,11 +148,13 @@ async function runAutomaticPost(env, scheduledTime) {
   /* مقال المدونة في الساعات المخصصة له — فشله لا يمنع منشور فيسبوك */
   let blogNote = "";
   let blog = null;
+  let cardTitle = topic;
 
   if (!autoDraftEnabled(env) && (await getBlogHours(env)).includes(slot.hour)) {
    try {
     const article = await generateArticle(env, topic, category);
 
+    cardTitle = article.title;
     blog = await publishBlogPost(env, {
      title: article.title,
      html: buildBlogHtml(article.body, image),
@@ -211,10 +214,11 @@ async function runAutomaticPost(env, scheduledTime) {
   }
 
   /* النشر */
-  const fbId = await publishPost(env, content, image);
+  const pubImage = await withCard(env, image, { title: cardTitle, content, category });
+  const fbId = await publishPost(env, content, pubImage);
 
   /* المنصات الإضافية المفعّلة — فشلها لا يؤثر على المنشور */
-  const extras = await publishExtraPlatforms(env, content, image);
+  const extras = await publishExtraPlatforms(env, content, pubImage);
 
   /* تحديث حالة المنشور */
   await env.DB.prepare(
@@ -300,7 +304,7 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
 
  try {
   const p = await env.DB.prepare(
-   "SELECT id,content,image_url,image_page,image_author,image_license FROM posts WHERE id=?"
+   "SELECT id,content,post_type,image_url,image_page,image_author,image_license FROM posts WHERE id=?"
   ).bind(id).first();
 
   let image = p.image_url
@@ -317,9 +321,10 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
    }
   }
 
-  const fb = await publishPost(env, p.content, image);
+  const pubImage = await withCard(env, image, { title: topicFromContent(p.content), content: p.content, category: p.post_type });
+  const fb = await publishPost(env, p.content, pubImage);
 
-  const extras = await publishExtraPlatforms(env, p.content, image);
+  const extras = await publishExtraPlatforms(env, p.content, pubImage);
 
   await env.DB.prepare(
    "UPDATE posts SET status='published',facebook_post_id=?,published_at=CURRENT_TIMESTAMP,scheduled_at=NULL WHERE id=?"

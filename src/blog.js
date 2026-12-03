@@ -159,4 +159,4 @@ async function publishBlogPost(env, { title, html, labels, published }) {
  return { id: d.id, url: d.url };
 }
 
-export { blogConfigured, getGoogleToken, getBlogId, getBlogHours, buildBlogHtml, publishBlogPost };
+export { normalizeBlogLabels, blogConfigured, getGoogleToken, getBlogId, getBlogHours, buildBlogHtml, publishBlogPost };

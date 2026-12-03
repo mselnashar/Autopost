@@ -29,7 +29,7 @@ async function stageVideo(env, origin, bytes) {
 
 /* تقديم الفيديو من الرابط العام (تجلبه خوادم إنستغرام) */
 async function serveMedia(env, key) {
- if (!env.MEDIA || !/^reel-[0-9a-f-]+\.mp4$/.test(key)) {
+ if (!env.MEDIA || !/^(reel-[0-9a-f-]+\.mp4|card-[0-9a-f-]+\.png)$/.test(key)) {
   return new Response("Not Found", { status: 404 });
  }
 
@@ -39,9 +39,9 @@ async function serveMedia(env, key) {
 
  const h = new Headers();
 
- h.set("Content-Type", "video/mp4");
+ h.set("Content-Type", key.endsWith(".png") ? "image/png" : "video/mp4");
  h.set("Content-Length", String(obj.size));
- h.set("Cache-Control", "no-store");
+ h.set("Cache-Control", key.endsWith(".png") ? "public, max-age=86400" : "no-store");
 
  return new Response(obj.body, { headers: h });
 }

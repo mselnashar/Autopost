@@ -141,6 +141,16 @@ export async function handleQueue(request, env, url) {
   return json({ http: r.status, id, title: old.title, hadImage: c0.includes("<img"), image: image.url.split("/").pop().slice(0, 90), page: image.page, error: d.error?.message });
  }
 
+ /* اختبار البطاقة: يرسم بطاقة لموضوع ويحفظها في R2 ويرجع رابطها (بلا نشر) */
+ if (url.pathname === "/api/queue/card-test" && request.method === "POST") {
+  let topic = "", category = "", summary = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); category = decodeURIComponent(request.headers.get("x-category") || ""); summary = decodeURIComponent(request.headers.get("x-summary") || ""); } catch (e) {}
+  const image = await findTopicImage(env, topic);
+  const { withCard } = await import("./cardgen.js");
+  const out = await withCard(env, image, { title: topic, content: summary, category });
+  return json({ ok: true, card: !!out.card, url: out.url, page: image.page });
+ }
+
  /* استبدال صورة مقال بصورة يحددها المستخدم (https فقط) مع سطر مصدر */
  if (url.pathname === "/api/queue/blog-setimage" && request.method === "POST") {
   const id = request.headers.get("x-id") || "";
