@@ -122,7 +122,8 @@ function buildBlogHtml(body, image) {
   : "";
 
  return pic + body + credit +
-  '\n<p>تابعنا على فيسبوك: <a href="https://facebook.com/aqwwaal">facebook.com/aqwwaal</a></p>';
+  '\n<p>تابعنا على فيسبوك: <a href="https://facebook.com/aqwwaal">facebook.com/aqwwaal</a></p>' +
+  '\n<p>تصفّح <a href="https://aqwwaal.blogspot.com/p/blog-page_157.html">خريطة المدونة</a> وأقسامها، أو تعرّف على <a href="https://aqwwaal.blogspot.com/p/blog-page_04.html">من نحن</a> و<a href="https://aqwwaal.blogspot.com/p/blog-page_235.html">سياسة التحرير</a>. لتصويب أي معلومة <a href="https://aqwwaal.blogspot.com/p/contact-us-e-mail-address.html">راسلنا</a>.</p>';
 }
 
 /* تسميات المدونة: مجموعة عربية صغيرة فقط، بدون ALL */
