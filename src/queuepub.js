@@ -9,7 +9,7 @@ import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
 import { platformEnabled } from "./platforms.js";
 import { getGoogleToken, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { generateArticle, generateAutoContent } from "./generation.js";
-import { findTopicImage } from "./images.js";
+import { findTopicImage, findWorkingImage } from "./images.js";
 import { getSetting } from "./video.js";
 import { stageVideo, deleteMedia } from "./media.js";
 import { ensureAutoSchema } from "./db.js";
@@ -309,7 +309,7 @@ export async function handleQueue(request, env, url) {
   try { const b = await request.json(); source = b.source || ""; hint = b.hint || ""; } catch (e) {}
   const article = await generateArticle(env, topic, category, source);
   let image = null;
-  try { image = await findTopicImage(env, topic, { hint }); } catch (e) {}
+  try { image = await findWorkingImage(env, topic, { hint }); } catch (e) {}
   const labels = labelsH ? labelsH.split(",").map(x => x.trim()).filter(Boolean) : [category];
   const blog = await publishBlogPost(env, { title: article.title, html: buildBlogHtml(article.body, image), labels, published: published || undefined });
   return json({ ok: true, title: article.title, url: blog.url, labels, words: article.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, image: image ? image.url.split("/").pop().split("?")[0].slice(0, 80) : null });
