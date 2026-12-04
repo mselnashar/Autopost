@@ -110,10 +110,6 @@ export async function handleRequest(request, env) {
    });
   }
 
-  if (!url.pathname.startsWith("/api/")) {
-   return new Response("Not Found", { status: 404 });
-  }
-
   /* معاينات محلية للتصاميم: GET /preview/<name> يخدم HTML محفوظ، POST /preview/<name> (بمفتاح الإدارة) يحفظه */
   if (url.pathname.startsWith("/preview/")) {
    const name = url.pathname.slice("/preview/".length).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
@@ -130,6 +126,10 @@ export async function handleRequest(request, env) {
    const row = await env.DB.prepare("SELECT html FROM previews WHERE name=?").bind(name).first();
    if (!row) return new Response("not found", { status: 404 });
    return new Response(row.html, { headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex" } });
+  }
+
+  if (!url.pathname.startsWith("/api/")) {
+   return new Response("Not Found", { status: 404 });
   }
 
   if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health" || url.pathname === "/api/queue/blog-test" || url.pathname === "/api/queue/blog-dry" || url.pathname === "/api/queue/blog-get" || url.pathname === "/api/queue/blog-title" || url.pathname === "/api/queue/blog-list" || url.pathname === "/api/queue/yt-channel" || url.pathname === "/api/queue/blog-labels" || url.pathname === "/api/queue/blog-publish" || url.pathname === "/api/queue/blog-rewrite" || url.pathname === "/api/queue/blog-reimage" || url.pathname === "/api/queue/blog-setimage" || url.pathname === "/api/queue/card-test" || url.pathname === "/api/queue/post-fix" || url.pathname === "/api/queue/ig-debug" || url.pathname === "/api/queue/ig-share" || url.pathname === "/api/queue/fb-debug" || url.pathname === "/api/queue/notify-test" || url.pathname === "/api/queue/notify-info" || url.pathname === "/api/queue/blog-pages" || url.pathname === "/api/queue/blog-page" || url.pathname === "/api/queue/fb-about" || url.pathname === "/api/queue/channel-test" || url.pathname === "/api/queue/fb-link" || url.pathname === "/api/queue/channel-send" || url.pathname === "/api/queue/publish-draft" || url.pathname === "/api/queue/selftest" || url.pathname === "/api/queue/blog-fixembed" || url.pathname === "/api/queue/blog-settings" || url.pathname === "/api/queue/blog-meta" || url.pathname === "/api/queue/blog-meta-debug" || url.pathname === "/api/queue/gen-test") && queueAuthorized(request, env)) {
