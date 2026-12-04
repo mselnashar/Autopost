@@ -231,7 +231,6 @@ async function runAutomaticPost(env, scheduledTime) {
   const pubImage = await withCard(env, image, { title: cardTitle, content, category });
   const logoImage = await withLogo(env, image);
   const fbId = await publishPost(env, content, pubImage);
-  await notifyChannel(env, channelText, !!blog);
 
   /* المنصات الإضافية المفعّلة — فشلها لا يؤثر على المنشور */
   const extras = await publishExtraPlatforms(env, content, logoImage);

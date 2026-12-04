@@ -4,7 +4,7 @@
  *   GET  /api/queue/receipts  (?number= اختياري)
  * كل منصة لها صف في video_receipts: started | ok | failed. صف started بلا نتيجة = غير مؤكد، لا يُعاد النشر تلقائيًا. */
 import { json, MAX_REEL_BYTES, GRAPH_VERSION, stripMd, topicFromContent } from "./config.js";
-import { publishReel } from "./facebook.js";
+import { publishReel, fbPermalink } from "./facebook.js";
 import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
 import { platformEnabled } from "./platforms.js";
 import { getGoogleToken, buildBlogHtml, publishBlogPost } from "./blog.js";
@@ -63,6 +63,19 @@ export async function handleQueue(request, env, url) {
  /* اختبار النشر على القناة العامة: رسالة واحدة فقط عند الطلب */
  if (url.pathname === "/api/queue/channel-test" && request.method === "POST") {
   const r = await notifyChannel(env, "✅ قناة أقوال: هتنزل هنا مقالاتنا وفيديوهاتنا الجديدة أول بأول.\nالمدونة: https://aqwwaal.blogspot.com", false);
+  return json(r, r.ok ? 200 : 400);
+ }
+
+ if (url.pathname === "/api/queue/fb-link" && request.method === "GET") {
+  const id = url.searchParams.get("id") || "";
+  if (!/^[\d_]+$/.test(id)) return json({ ok: false, error: "id غير صحيح" }, 400);
+  return json({ ok: true, id, link: await fbPermalink(env, id) });
+ }
+
+ if (url.pathname === "/api/queue/channel-send" && request.method === "POST") {
+  const b = await request.json().catch(() => ({}));
+  if (typeof b.text !== "string" || b.text.trim().length < 5) return json({ ok: false, error: "text مطلوب" }, 400);
+  const r = await notifyChannel(env, b.text, /https?:\/\//.test(b.text));
   return json(r, r.ok ? 200 : 400);
  }
 
@@ -533,10 +546,12 @@ export async function handleQueue(request, env, url) {
 
  try {
   const links = {
-   facebook: id => "https://www.facebook.com/reel/" + id,
+   facebook: id => fbLinks[id] || ("https://www.facebook.com/reel/" + id),
    youtube: id => "https://youtu.be/" + id,
    instagram: () => "(إنستغرام)"
   };
+  const fbLinks = {};
+  if (out.facebook?.status === "ok") fbLinks[out.facebook.id] = await fbPermalink(env, out.facebook.id);
   const lines = [];
   for (const [pf, r] of Object.entries(out)) {
    if (r.skipped) continue;

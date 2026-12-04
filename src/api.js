@@ -20,7 +20,7 @@ import { getHours, nextCairoRun } from "./time.js";
 import { callGemini } from "./gemini.js";
 import { generateAutoContent, generateArticle, cleanArticleHtml } from "./generation.js";
 import { WIKI_UA, applyWikiUA, fetchWikiImage, requireImage, licenseOk, findTopicImage, saveImageToPost } from "./images.js";
-import { publishPost, publishStoryBlob, publishReel, autoStoryEnabled } from "./facebook.js";
+import { publishPost, fbPermalink, publishStoryBlob, publishReel, autoStoryEnabled } from "./facebook.js";
 import { blogConfigured, getGoogleToken, getBlogId, getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { notifyReady, notify } from "./notify.js";
 import { autoDraftEnabled, publishStoredPost } from "./auto.js";
@@ -114,7 +114,7 @@ export async function handleRequest(request, env) {
    return new Response("Not Found", { status: 404 });
   }
 
-  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health" || url.pathname === "/api/queue/blog-test" || url.pathname === "/api/queue/blog-dry" || url.pathname === "/api/queue/blog-get" || url.pathname === "/api/queue/blog-title" || url.pathname === "/api/queue/blog-list" || url.pathname === "/api/queue/yt-channel" || url.pathname === "/api/queue/blog-labels" || url.pathname === "/api/queue/blog-publish" || url.pathname === "/api/queue/blog-rewrite" || url.pathname === "/api/queue/blog-reimage" || url.pathname === "/api/queue/blog-setimage" || url.pathname === "/api/queue/card-test" || url.pathname === "/api/queue/post-fix" || url.pathname === "/api/queue/ig-debug" || url.pathname === "/api/queue/ig-share" || url.pathname === "/api/queue/fb-debug" || url.pathname === "/api/queue/notify-test" || url.pathname === "/api/queue/notify-info" || url.pathname === "/api/queue/blog-pages" || url.pathname === "/api/queue/blog-page" || url.pathname === "/api/queue/fb-about" || url.pathname === "/api/queue/channel-test") && queueAuthorized(request, env)) {
+  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health" || url.pathname === "/api/queue/blog-test" || url.pathname === "/api/queue/blog-dry" || url.pathname === "/api/queue/blog-get" || url.pathname === "/api/queue/blog-title" || url.pathname === "/api/queue/blog-list" || url.pathname === "/api/queue/yt-channel" || url.pathname === "/api/queue/blog-labels" || url.pathname === "/api/queue/blog-publish" || url.pathname === "/api/queue/blog-rewrite" || url.pathname === "/api/queue/blog-reimage" || url.pathname === "/api/queue/blog-setimage" || url.pathname === "/api/queue/card-test" || url.pathname === "/api/queue/post-fix" || url.pathname === "/api/queue/ig-debug" || url.pathname === "/api/queue/ig-share" || url.pathname === "/api/queue/fb-debug" || url.pathname === "/api/queue/notify-test" || url.pathname === "/api/queue/notify-info" || url.pathname === "/api/queue/blog-pages" || url.pathname === "/api/queue/blog-page" || url.pathname === "/api/queue/fb-about" || url.pathname === "/api/queue/channel-test" || url.pathname === "/api/queue/fb-link" || url.pathname === "/api/queue/channel-send") && queueAuthorized(request, env)) {
    try {
     return await handleQueue(request, env, url);
    } catch (e) {
@@ -870,7 +870,7 @@ export async function handleRequest(request, env) {
     } catch (e) {}
 
     const videoId = await publishReel(env, bytes, description.slice(0, 800));
-    await notify(env, "🎬 تم نشر ريل على فيسبوك\n" + description.split("\n")[0].slice(0, 100) + "\nhttps://www.facebook.com/reel/" + videoId);
+    await notify(env, "🎬 تم نشر ريل على فيسبوك\n" + description.split("\n")[0].slice(0, 100) + "\n" + await fbPermalink(env, videoId));
 
     await ensurePublishLogsSchema(env.DB);
     await env.DB.prepare(
@@ -1120,7 +1120,7 @@ export async function handleRequest(request, env) {
 
     /* فيسبوك أولاً كالمعتاد */
     const videoId = await publishReel(env, bytes, description.slice(0, 800));
-    await notify(env, "🎬 تم نشر ريل على فيسبوك\n" + description.split("\n")[0].slice(0, 100) + "\nhttps://www.facebook.com/reel/" + videoId);
+    await notify(env, "🎬 تم نشر ريل على فيسبوك\n" + description.split("\n")[0].slice(0, 100) + "\n" + await fbPermalink(env, videoId));
 
     await ensurePublishLogsSchema(env.DB);
     await env.DB.prepare(

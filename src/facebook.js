@@ -13,7 +13,7 @@
  */
 import { GRAPH_VERSION, pageId, sleep } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
-import { notify } from "./notify.js";
+import { notify, notifyChannel } from "./notify.js";
 import { fetchWikiImage, requireImage } from "./images.js";
 
 /* ---------- النشر على فيسبوك ---------- */
@@ -113,15 +113,29 @@ async function publishPostRaw(env, content, image) {
  }
 }
 
+/* رابط شغّال فعلاً لمنشور/فيديو: permalink_url من Graph، وإلا صيغة الصفحة/المنشور */
+async function fbPermalink(env, id) {
+ id = String(id || "");
+ try {
+  const r = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(id)}?fields=permalink_url&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
+  const d = await r.json().catch(() => ({}));
+  if (d.permalink_url) return d.permalink_url.startsWith("http") ? d.permalink_url : "https://www.facebook.com" + d.permalink_url;
+ } catch (e) {}
+ const m = id.match(/^(\d+)_(\d+)$/);
+ return m ? `https://www.facebook.com/${m[1]}/posts/${m[2]}` : "https://www.facebook.com/" + id;
+}
+
 /* نشر منشور على الصفحة + إشعار تيليجرام عند النجاح (الإشعار لا يؤثر على النشر) */
 async function publishPost(env, content, image) {
  const id = await publishPostRaw(env, content, image);
  try {
+  /* القناة العامة: كل منشور يتنشر على الصفحة (تلقائي أو مجدول) */
+  await notifyChannel(env, String(content || "").replace(/\n*📢 قناتنا على تليجرام:.*$/s, "").trim(), /https?:\/\//.test(String(content || "")));
   await notify(
    env,
    "✅ تم نشر منشور على صفحة أقوال\n" +
    String(content || "").replace(/\s+/g, " ").trim().slice(0, 120) + "\n" +
-   "https://www.facebook.com/" + id
+   await fbPermalink(env, id)
   );
  } catch (e) { console.log("notify post:", e.message); }
  return id;
@@ -243,4 +257,4 @@ async function publishReel(env, bytes, description) {
  return sd.video_id;
 }
 
-export { uploadPhoto, publishPhotoToFacebook, publishToFacebook, publishPost, autoStoryEnabled, publishStoryBlob, publishStoryFromUrl, publishReel };
+export { fbPermalink, uploadPhoto, publishPhotoToFacebook, publishToFacebook, publishPost, autoStoryEnabled, publishStoryBlob, publishStoryFromUrl, publishReel };
