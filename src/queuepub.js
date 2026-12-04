@@ -93,6 +93,26 @@ export async function handleQueue(request, env, url) {
   return json({ http: r.status, items: (d.items || []).map(x => ({ id: x.id, title: x.title, url: x.url, status: x.status, content: String(x.content || "").slice(0, 1500) })), error: d.error?.message });
  }
 
+ /* إنشاء/تحديث صفحة ثابتة في المدونة. الجسم JSON: {id?, title, content}. بدون id تُنشأ صفحة جديدة (x-draft: 1 لمسودة) */
+ if (url.pathname === "/api/queue/blog-page" && request.method === "POST") {
+  const b = await request.json();
+  if (typeof b.title !== "string" || !b.title.trim() || typeof b.content !== "string" || b.content.length < 20) return json({ ok: false, error: "title/content غير صحيحة" }, 400);
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}/pages`;
+  const hdr = { Authorization: "Bearer " + t, "Content-Type": "application/json" };
+  let r;
+  if (b.id) {
+   if (!/^\d+$/.test(String(b.id))) return json({ ok: false, error: "id غير صحيح" }, 400);
+   r = await fetch(`${base}/${b.id}`, { method: "PATCH", headers: hdr, body: JSON.stringify({ title: b.title, content: b.content }) });
+  } else {
+   const draft = request.headers.get("x-draft") === "1" ? "?isDraft=true" : "";
+   r = await fetch(base + draft, { method: "POST", headers: hdr, body: JSON.stringify({ kind: "blogger#page", title: b.title, content: b.content }) });
+  }
+  const d = await r.json();
+  return json({ http: r.status, id: d.id, url: d.url, status: d.status, title: d.title, error: d.error?.message });
+ }
+
  /* قناة يوتيوب (قراءة فقط) */
  if (url.pathname === "/api/queue/yt-channel" && request.method === "GET") {
   const { ytAccessToken } = await import("./video.js");
