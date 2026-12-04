@@ -452,6 +452,24 @@ export async function handleQueue(request, env, url) {
   return json({ ok: !d.error, video: d.error ? undefined : { id: d.id, description: String(d.description || "").slice(0, 120), created_time: d.created_time, length: d.length, permalink_url: d.permalink_url, source: d.source }, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
  }
 
+ if (url.pathname === "/api/queue/fb-about" && (request.method === "GET" || request.method === "POST")) {
+  if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "لا يوجد توكن صفحة" }, 500);
+  const pid = env.FB_PAGE_ID || "282216368809712";
+  const tok = encodeURIComponent(env.PAGE_ACCESS_TOKEN);
+  if (request.method === "POST") {
+   const b = await request.json().catch(() => ({}));
+   const p = new URLSearchParams({ access_token: env.PAGE_ACCESS_TOKEN });
+   if (b.website) p.set("website", String(b.website).slice(0, 200));
+   if (b.about) p.set("about", String(b.about).slice(0, 255));
+   const r = await fetch(`https://graph.facebook.com/v21.0/${pid}`, { method: "POST", body: p });
+   const d = await r.json().catch(() => ({}));
+   return json({ ok: !!d.success, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
+  }
+  const r = await fetch(`https://graph.facebook.com/v21.0/${pid}?fields=about,website,description,link&access_token=${tok}`);
+  const d = await r.json().catch(() => ({}));
+  return json({ ok: !d.error, page: d.error ? undefined : { about: d.about, website: d.website, description: d.description, link: d.link }, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
+ }
+
  if (url.pathname !== "/api/queue/publish" || request.method !== "POST") return json({ ok: false, error: "غير موجود" }, 404);
 
  const number = Number(request.headers.get("x-number"));
