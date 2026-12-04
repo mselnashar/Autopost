@@ -94,9 +94,9 @@ export async function handleQueue(request, env, url) {
  if (url.pathname === "/api/queue/blog-pages" && request.method === "GET") {
   const t = await getGoogleToken(env);
   const bid = await (await import("./blog.js")).getBlogId(env);
-  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/pages?status=live&status=draft&fetchBodies=true&view=ADMIN`, { headers: { Authorization: "Bearer " + t } });
+  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/pages?status=live&status=draft&fetchBodies=true&view=ADMIN&maxResults=50`, { headers: { Authorization: "Bearer " + t } });
   const d = await r.json();
-  return json({ http: r.status, items: (d.items || []).map(x => ({ id: x.id, title: x.title, url: x.url, status: x.status, content: String(x.content || "").slice(0, 1500) })), error: d.error?.message });
+  return json({ http: r.status, items: (d.items || []).map(x => ({ id: x.id, title: x.title, url: x.url, status: x.status, content: url.searchParams.get("full") === "1" ? String(x.content || "") : String(x.content || "").slice(0, 1500) })), error: d.error?.message });
  }
 
  /* إنشاء/تحديث صفحة ثابتة في المدونة. الجسم JSON: {id?, title, content}. بدون id تُنشأ صفحة جديدة (x-draft: 1 لمسودة) */
@@ -490,6 +490,7 @@ export async function handleQueue(request, env, url) {
  if (!bytes.byteLength || bytes.byteLength > MAX_REEL_BYTES) return json({ ok: false, error: "حجم الفيديو غير صالح" }, 400);
 
  const existing = Object.fromEntries((await receipts(env, number)).map(r => [r.platform, r]));
+ await notify(env, "⏳ بدأ نشر فيديو رقم " + number + " — " + title + "\n(هتوصل رسالة نتيجة بعد ما ينتهي؛ لو ما وصلتش يبقى النشر اتقطع)").catch(() => {});
  const out = {};
  const only = (request.headers.get("x-platforms") || "").split(",").map(s => s.trim()).filter(Boolean);
  const want = p => !only.length || only.includes(p);
