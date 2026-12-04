@@ -46,6 +46,8 @@ const TG_CHANNEL_LINK = "https://t.me/aqwwaal";
 async function notifyChannel(env, text, preview = true) {
  if (!env.TELEGRAM_BOT_TOKEN) return { ok: false, error: "no token" };
  try {
+  const on = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='platform_telegram'").first();
+  if (on?.value !== "1") return { ok: false, skipped: "platform_telegram off" };
   const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
    method: "POST",
    headers: { "Content-Type": "application/json" },

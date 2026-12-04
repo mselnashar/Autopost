@@ -87,10 +87,18 @@ export async function handleQueue(request, env, url) {
   const { findWorkingImage, saveImageToPost } = await import("./images.js");
   const { publishStoredPost } = await import("./auto.js");
   const { topicFromContent } = await import("./config.js");
+  let keep = false;
+  if (p.image_url && url.searchParams.get("keep") === "1") {
+   try { const r0 = await (await import("./images.js")).fetchWikiImage(p.image_url); try { await r0.body?.cancel(); } catch (e) {} keep = true; } catch (e) {}
+  }
+  const t0 = Date.now();
+  if (!keep) {
   const img = await findWorkingImage(env, String(p.topic || topicFromContent(p.content)), { postId: pid, context: p.content, skip: p.image_url ? [p.image_url] : [] });
   await saveImageToPost(env, pid, img);
+  }
+  const img = { url: (await env.DB.prepare("SELECT image_url FROM posts WHERE id=?").bind(pid).first())?.image_url, generated: false };
   const fb = await publishStoredPost(env, pid, "draft");
-  return json({ ok: true, post_id: pid, fb, image: img.url, generated: !!img.generated, link: await fbPermalink(env, fb) });
+  return json({ ok: true, post_id: pid, fb, image: img.url, kept: keep, ms: Date.now() - t0, link: await fbPermalink(env, fb) });
  }
 
  if (url.pathname === "/api/queue/gen-test" && request.method === "POST") {

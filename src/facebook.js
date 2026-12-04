@@ -129,8 +129,6 @@ async function fbPermalink(env, id) {
 async function publishPost(env, content, image) {
  const id = await publishPostRaw(env, content, image);
  try {
-  /* القناة العامة: كل منشور يتنشر على الصفحة (تلقائي أو مجدول) */
-  await notifyChannel(env, String(content || "").replace(/\n*📢 قناتنا على تليجرام:.*$/s, "").trim(), /https?:\/\//.test(String(content || "")));
   await notify(
    env,
    "✅ تم نشر منشور على صفحة أقوال\n" +

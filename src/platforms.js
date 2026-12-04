@@ -46,7 +46,8 @@ async function platformEnabled(env, key) {
 }
 
 const igConfigured = env => !!(env.PAGE_ACCESS_TOKEN || env.IG_TOKEN);
-const tgChannelConfigured = env => !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID);
+const tgChannelConfigured = env => !!env.TELEGRAM_BOT_TOKEN;   /* القناة الافتراضية @aqwwaal إن لم يُضبط TELEGRAM_CHANNEL_ID */
+const tgChatId = env => env.TELEGRAM_CHANNEL_ID || "@aqwwaal";
 const xConfigured = env =>
  !!(env.X_API_KEY && env.X_API_SECRET && env.X_ACCESS_TOKEN && env.X_ACCESS_SECRET);
 
@@ -118,17 +119,18 @@ async function publishToTelegramChannel(env, content, image) {
  }
 
  const base = `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}`;
+ content = String(content || "").replace(/\n*📢 قناتنا على تليجرام:.*$/s, "").trim();
 
  /* التسمية المصاحبة للصورة محدودة بـ 1024 حرفاً */
  const endpoint = image?.url ? "/sendPhoto" : "/sendMessage";
  const body = image?.url
   ? {
-    chat_id: env.TELEGRAM_CHANNEL_ID,
+    chat_id: tgChatId(env),
     photo: image.url,
     caption: truncate(content, 1000)
    }
   : {
-    chat_id: env.TELEGRAM_CHANNEL_ID,
+    chat_id: tgChatId(env),
     text: truncate(content, 4000),
     disable_web_page_preview: false
    };
