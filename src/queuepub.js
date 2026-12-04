@@ -363,6 +363,35 @@ export async function handleQueue(request, env, url) {
   }
  }
 
+ /* تشخيص وصف SEO: GET ?id=..&debug=1 يرجع حالة المقال كما يراها API */
+ if (url.pathname === "/api/queue/blog-meta-debug") {
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const id = new URL(request.url).searchParams.get("id") || "";
+  if (!/^\d+$/.test(id)) return json({ ok: false, error: "id مطلوب" }, 400);
+  const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${id}`;
+  let body = {};
+  try { body = await request.json(); } catch (e) {}
+  const mode = body.mode || "";
+  if (mode === "patch" || mode === "put") {
+   const cur = await (await fetch(base, { headers: { Authorization: "Bearer " + t } })).json();
+   if (!cur.id) return json({ ok: false, error: "المقال غير موجود" }, 404);
+   const desc = (body.desc || "").toString().slice(0, 150);
+   let r;
+   if (mode === "patch") {
+    r = await fetch(base, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ id, customMetaData: desc }) });
+   } else {
+    r = await fetch(base, { method: "PUT", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "blogger#post", id, title: cur.title, content: cur.content, labels: cur.labels || [], customMetaData: desc }) });
+   }
+   const d = await r.json().catch(() => ({}));
+   const after = await (await fetch(base, { headers: { Authorization: "Bearer " + t } })).json().catch(() => ({}));
+   return json({ ok: r.ok, mode, http: r.status, sent: desc, respMeta: d.customMetaData ?? null, afterMeta: after.customMetaData ?? null, contentSame: (after.content || "") === (cur.content || ""), titleSame: after.title === cur.title, error: d.error?.message });
+  }
+  const r = await fetch(base, { headers: { Authorization: "Bearer " + t } });
+  const d = await r.json().catch(() => ({}));
+  return json({ http: r.status, keys: Object.keys(d), id: d.id, title: d.title, customMetaData: d.customMetaData ?? null, labels: d.labels, error: d.error?.message });
+ }
+
  /* إعدادات المدونة (الاسم والوصف): GET للقراءة، POST لتحديث الاسم/الوصف. جسم JSON {name, description} */
  if (url.pathname === "/api/queue/blog-settings") {
   const t = await getGoogleToken(env);
