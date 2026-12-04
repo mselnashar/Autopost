@@ -13,7 +13,7 @@ import { findTopicImage } from "./images.js";
 import { getSetting } from "./video.js";
 import { stageVideo, deleteMedia } from "./media.js";
 import { ensureAutoSchema } from "./db.js";
-import { notify } from "./notify.js";
+import { notify, notifyChannel } from "./notify.js";
 
 let ready = false;
 
@@ -60,6 +60,12 @@ export async function handleQueue(request, env, url) {
  }
 
  /* اختبار إشعار تيليجرام (يرجع سبب الرفض الحقيقي بدون كشف التوكن) */
+ /* اختبار النشر على القناة العامة: رسالة واحدة فقط عند الطلب */
+ if (url.pathname === "/api/queue/channel-test" && request.method === "POST") {
+  const r = await notifyChannel(env, "✅ قناة أقوال: هتنزل هنا مقالاتنا وفيديوهاتنا الجديدة أول بأول.\nالمدونة: https://aqwwaal.blogspot.com", false);
+  return json(r, r.ok ? 200 : 400);
+ }
+
  if (url.pathname === "/api/queue/notify-test" && request.method === "POST") {
   if (!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID)) return json({ ok: false, error: "TELEGRAM_BOT_TOKEN أو TELEGRAM_CHAT_ID غير مضبوط" }, 400);
   const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -535,6 +541,9 @@ export async function handleQueue(request, env, url) {
    if (r.skipped) continue;
    if (r.status === "ok") lines.push("✅ " + pf + ": " + (links[pf] ? links[pf](r.id) : r.id));
    else lines.push("⚠️ " + pf + ": " + (r.status === "failed" ? "فشل - " + String(r.error || "").slice(0, 120) : "غير مؤكد"));
+  }
+  if (out.youtube?.status === "ok" && number < 900) {
+   await notifyChannel(env, "🎬 " + title + "\n\n▶️ شاهد: https://youtu.be/" + out.youtube.id + "\n📖 المزيد على المدونة: https://aqwwaal.blogspot.com", true);
   }
   if (lines.length) await notify(env, "🎬 فيديو رقم " + number + " — " + title + "\n" + lines.join("\n"));
  } catch (e) { console.log("notify video:", e.message); }

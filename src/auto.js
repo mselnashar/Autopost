@@ -18,7 +18,7 @@ import { generateAutoContent, generateArticle } from "./generation.js";
 import { findTopicImage, requireImage, isCreditFree, saveImageToPost } from "./images.js";
 import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { publishPost, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
-import { notify } from "./notify.js";
+import { notify, notifyChannel, TG_CHANNEL_LINK } from "./notify.js";
 import { callGemini } from "./gemini.js";
 import { publishExtraPlatforms } from "./platforms.js";
 import { withCard, withLogo } from "./cardgen.js";
@@ -182,6 +182,8 @@ async function runAutomaticPost(env, scheduledTime) {
   let content = await generateAutoContent(env, topic, category);
 
   if (blog) content += "\n\n📖 اقرأ المقال كاملاً: " + blog.url;
+  const channelText = content;
+  content += "\n\n📢 قناتنا على تليجرام: " + TG_CHANNEL_LINK;
 
   /* حفظ المسودة */
   const saved = await env.DB.prepare(
@@ -229,6 +231,7 @@ async function runAutomaticPost(env, scheduledTime) {
   const pubImage = await withCard(env, image, { title: cardTitle, content, category });
   const logoImage = await withLogo(env, image);
   const fbId = await publishPost(env, content, pubImage);
+  await notifyChannel(env, channelText, !!blog);
 
   /* المنصات الإضافية المفعّلة — فشلها لا يؤثر على المنشور */
   const extras = await publishExtraPlatforms(env, content, logoImage);

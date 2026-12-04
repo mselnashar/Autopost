@@ -17,7 +17,7 @@ function summaryFrom(content, title) {
   .replace(/https?:\/\/\S+/g, " ")
   .split("\n")
   .map(x => x.replace(/[*_`]/g, " ").replace(/[#@][^\s]+/g, " ").replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, " ").replace(/\s+/g, " ").trim())
-  .filter(x => x.length > 12 && !x.startsWith("اقرأ المقال") && x !== title);
+  .filter(x => x.length > 12 && !x.startsWith("اقرأ المقال") && !x.includes("قناتنا على تليجرام") && x !== title);
  let s = lines[0] || "";
  if (s.length > 130) {
   const cut = s.slice(0, 130);

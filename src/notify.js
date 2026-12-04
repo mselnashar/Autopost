@@ -40,4 +40,24 @@ async function notify(env, text) {
  }
 }
 
-export { notifyReady, notify };
+/* قناة تليجرام العامة (قناة أقوال): نشر عام برابط المقال/الفيديو. فشله لا يؤثر على أي نشر */
+const TG_CHANNEL_LINK = "https://t.me/aqwwaal";
+
+async function notifyChannel(env, text, preview = true) {
+ if (!env.TELEGRAM_BOT_TOKEN) return { ok: false, error: "no token" };
+ try {
+  const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID || "@aqwwaal", text: String(text).slice(0, 3500), disable_web_page_preview: !preview })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) console.log("notifyChannel:", d.description || r.status);
+  return { ok: !!(r.ok && d.ok), description: d.description || null };
+ } catch (e) {
+  console.log("notifyChannel:", e.message);
+  return { ok: false, error: e.message };
+ }
+}
+
+export { notifyReady, notify, notifyChannel, TG_CHANNEL_LINK };
