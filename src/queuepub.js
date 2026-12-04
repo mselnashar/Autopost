@@ -302,6 +302,28 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, words: a.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, h2: (a.body.match(/<h2>/g) || []).length, title: a.title, proofread: a.proofread, lead: a.body.replace(/<[^>]*>/g, " ").slice(0, 300) });
  }
 
+ /* إعدادات المدونة (الاسم والوصف): GET للقراءة، POST لتحديث الاسم/الوصف. جسم JSON {name, description} */
+ if (url.pathname === "/api/queue/blog-settings") {
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}`;
+  if (request.method === "GET") {
+   const r = await fetch(base, { headers: { Authorization: "Bearer " + t } });
+   const d = await r.json().catch(() => ({}));
+   return json({ http: r.status, id: d.id, name: d.name, description: d.description, url: d.url, updated: d.updated, error: d.error?.message });
+  }
+  if (request.method === "POST") {
+   let body = {};
+   try { body = await request.json(); } catch (e) {}
+   const name = (body.name || "").toString().trim();
+   const description = (body.description || "").toString().trim();
+   if (!name) return json({ ok: false, error: "name مطلوب" }, 400);
+   const r = await fetch(base, { method: "PUT", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ id: bid, name, description }) });
+   const d = await r.json().catch(() => ({}));
+   return json({ ok: r.ok, http: r.status, id: d.id, name: d.name, description: d.description, error: d.error?.message });
+  }
+ }
+
  /* استبدال صورة مقال موجود فقط (الصورة والمصدر) */
  if (url.pathname === "/api/queue/blog-reimage" && request.method === "POST") {
   const id = request.headers.get("x-id") || "";
