@@ -191,7 +191,7 @@ export async function handleQueue(request, env, url) {
   const image = await findTopicImage(env, topic || old.title, { hint });
   const c0 = old.content || "";
   const stripped = c0.replace(/^\s*<div style="text-align:center"><img [^>]*><\/div>\s*/, "").replace(/\s*<p><small>📷[\s\S]*?<\/small><\/p>/, "");
-  const html = buildBlogHtml(stripped.replace(/\s*<p>تابعنا على فيسبوك:[\s\S]*$/, ""), image);
+  const html = buildBlogHtml(stripped.replace(/\s*(?:<h3>شاهد على يوتيوب<\/h3>[\s\S]*?)?<p>تابعنا على فيسبوك:[\s\S]*$/, ""), image);
   const r = await fetch(base, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ content: html }) });
   const d = await r.json();
   return json({ http: r.status, id, title: old.title, hadImage: c0.includes("<img"), image: image.url.split("/").pop().slice(0, 90), page: image.page, error: d.error?.message });
