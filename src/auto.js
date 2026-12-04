@@ -15,7 +15,7 @@ import { TOPICS, topicFromContent, stripMd } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 import { cairoSlot, getHours } from "./time.js";
 import { generateAutoContent, generateArticle } from "./generation.js";
-import { findWorkingImage, requireImage, isCreditFree, saveImageToPost } from "./images.js";
+import { findWorkingImage, requireImage, isCreditFree, saveImageToPost, fetchWikiImage } from "./images.js";
 import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { publishPost, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify, notifyChannel, TG_CHANNEL_LINK } from "./notify.js";
@@ -228,6 +228,7 @@ async function runAutomaticPost(env, scheduledTime) {
   }
 
   /* النشر: فيسبوك بالبطاقة المصممة، والمنصات الإضافية بالصورة الأصلية مع الشعار */
+  image = await ensurePubImage(env, image, topic, { postId, context: content });
   const pubImage = await withCard(env, image, { title: cardTitle, content, category });
   const logoImage = await withLogo(env, image);
   const fbId = await publishPost(env, content, pubImage);
@@ -292,6 +293,46 @@ async function runAutomaticPost(env, scheduledTime) {
  }
 }
 
+/* تجهيز الصورة للنشر: يجلب بايتاتها مرة واحدة بدل إعادة جلبها في كل خطوة
+   (الجلب المتكرر من رابط /media الداخلي أو ويكيميديا كان يسقط المنشور بخطأ 404)،
+   وإن تعذّر الجلب يبحث عن بديل ثم يولّد صورة بدلاً من إسقاط المنشور */
+async function ensurePubImage(env, image, topic, opts = {}) {
+ const skip = [];
+
+ const grab = async img => {
+  if (img?.bytes?.length) return img;
+  if (!img?.url) return null;
+  try {
+   const r = await fetchWikiImage(img.url);
+   const blob = await r.blob();
+   if (!blob.type.startsWith("image/") || blob.size > 8 * 1024 * 1024) throw Error("صورة غير صالحة");
+   return { ...img, bytes: new Uint8Array(await blob.arrayBuffer()) };
+  } catch (e) {
+   console.log("ensurePubImage:", e.message);
+   skip.push(img.url);
+   return null;
+  }
+ };
+
+ let img = await grab(image);
+
+ if (!img) {
+  try {
+   const fresh = await findWorkingImage(env, topic, { ...opts, skip });
+   if (opts.postId) await saveImageToPost(env, opts.postId, fresh);
+   img = await grab(fresh);
+  } catch (e) {
+   console.log("ensurePubImage re-resolve:", e.message);
+  }
+ }
+
+ if (!img && (await requireImage(env))) {
+  throw Error("تعذر تجهيز صورة صالحة للنشر (بحث + توليد)");
+ }
+
+ return img;
+}
+
 /* نشر مسودة أو منشور مجدول — منطق مشترك بين لوحة التحكم والمجدول */
 async function publishStoredPost(env, id, fromStatus = "draft") {
  await ensureAutoSchema(env.DB);
@@ -329,15 +370,8 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
    ? { url: p.image_url, page: p.image_page, author: p.image_author, license: p.image_license }
    : null;
 
-  /* لا بحث جديد إن كانت الصورة محفوظة */
-  if (!image) {
-   try {
-    image = await findWorkingImage(env, topicFromContent(content), { postId: id, context: content });
-    await saveImageToPost(env, id, image);
-   } catch (e) {
-    if (await requireImage(env)) throw e;
-   }
-  }
+  /* تجهيز الصورة للنشر: بايتات مضمونة أو بديل/توليد — حتى لو تعذّر جلب المحفوظة */
+  image = await ensurePubImage(env, image, topicFromContent(content), { postId: id, context: content });
 
   const pubImage = await withCard(env, image, { title: topicFromContent(content), content, category: p.post_type });
   const logoImage = await withLogo(env, image);

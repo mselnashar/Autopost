@@ -12,6 +12,12 @@ import { normalizeBlogLabels } from "./blog.js";
 
 const ORIGIN = "https://aqwal-bot.mselnashar.workers.dev";
 
+/* تمييز نوع الصورة من بايتاتها (PNG أم JPEG) عندما تصل الصورة بايتات جاهزة */
+function bytesBlob(bytes) {
+ const png = bytes.length > 3 && bytes[0] === 0x89 && bytes[1] === 0x50;
+ return new Blob([bytes], { type: png ? "image/png" : "image/jpeg" });
+}
+
 function summaryFrom(content, title) {
  const lines = String(content || "")
   .replace(/https?:\/\/\S+/g, " ")
@@ -30,8 +36,7 @@ function summaryFrom(content, title) {
 async function withCard(env, image, { title, content, category }) {
  if (!image?.url || !env.MEDIA) return image;
  try {
-  const res = await fetchWikiImage(image.url);
-  const blob = await res.blob();
+  const blob = image.bytes ? bytesBlob(image.bytes) : await (await fetchWikiImage(image.url)).blob();
   if (!blob.type.startsWith("image/") || blob.size > 8 * 1024 * 1024) return image;
   const cat = normalizeBlogLabels([category])[0];
   const png = await renderCard(
@@ -57,8 +62,7 @@ async function withCard(env, image, { title, content, category }) {
 async function withLogo(env, image) {
  if (!image?.url || !env.MEDIA) return image;
  try {
-  const res = await fetchWikiImage(image.url);
-  const blob = await res.blob();
+  const blob = image.bytes ? bytesBlob(image.bytes) : await (await fetchWikiImage(image.url)).blob();
   if (!blob.type.startsWith("image/") || blob.size > 8 * 1024 * 1024) return image;
   const png = await renderLogo(
    { wasm, logo },

@@ -292,7 +292,7 @@ async function generateTopicImage(env, topic, context = "") {
  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
  const key = "gen-" + crypto.randomUUID() + ".jpg";
  await env.MEDIA.put(key, bin, { httpMetadata: { contentType: "image/jpeg" } });
- return { url: "https://aqwal-bot.mselnashar.workers.dev/media/" + key, page: "https://aqwwaal.blogspot.com", author: "", license: "AI-generated", fallback: 0, generated: 1, logId: null };
+ return { url: "https://aqwal-bot.mselnashar.workers.dev/media/" + key, page: "https://aqwwaal.blogspot.com", author: "", license: "AI-generated", fallback: 0, generated: 1, logId: null, bytes: bin };
 }
 
 /* صورة صالحة فعلاً: يتحقق من إمكانية تحميلها، يجرّب غيرها، ثم يولّد صورة */

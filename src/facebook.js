@@ -21,7 +21,7 @@ import { fetchWikiImage, requireImage } from "./images.js";
 async function uploadPhoto(env, message, image) {
  /* البطاقة المرسومة تصل بايتاتها مباشرة: العامل لا يستطيع جلب رابطه العام من داخله */
  const blob = image.bytes
-  ? new Blob([image.bytes], { type: "image/png" })
+  ? new Blob([image.bytes], { type: (image.bytes[0] === 0x89 && image.bytes[1] === 0x50) ? "image/png" : "image/jpeg" })
   : await (await fetchWikiImage(image.url)).blob();
 
  if (!blob.type.startsWith("image/")) {

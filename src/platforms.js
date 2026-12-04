@@ -211,7 +211,7 @@ async function publishToX(env, content, image) {
 
  if (image?.url) {
   try {
-   const blob = image.bytes ? new Blob([image.bytes], { type: "image/png" }) : await (await fetchWikiImage(image.url)).blob();
+   const blob = image.bytes ? new Blob([image.bytes], { type: (image.bytes[0] === 0x89 && image.bytes[1] === 0x50) ? "image/png" : "image/jpeg" }) : await (await fetchWikiImage(image.url)).blob();
 
    if (blob.type.startsWith("image/") && blob.size <= 5 * 1024 * 1024) {
     mediaId = await xUploadMedia(env, blob);
