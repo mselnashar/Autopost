@@ -409,10 +409,10 @@ async function runDueScheduledPosts(env, now = new Date()) {
 
 /* ---------- توسيع قائمة المواضيع تلقائياً ---------- */
 
-const TOPUP_MIN_DEFAULT = 40;   /* أقل عدد مواضيع فريش قبل التوليد */
+const TOPUP_MIN_DEFAULT = 60;   /* أقل عدد مواضيع فريش قبل التوليد */
 const TOPUP_BATCH = 8;          /* مواضيع لكل نداء Gemini */
-const TOPUP_BATCHES = 3;        /* عدد النداءات في الدورة */
-const TOPUP_MAX = 30;           /* أقصى عدد مواضيع في الدورة */
+const TOPUP_BATCHES = 5;        /* عدد النداءات في الدورة */
+const TOPUP_MAX = 40;           /* أقصى عدد مواضيع في الدورة */
 
 async function topicPoolStats(env) {
  const custom = ((await env.DB.prepare("SELECT topic FROM custom_topics").all()).results || []).map(r => r.topic);
@@ -437,7 +437,7 @@ async function topUpTopicsIfNeeded(env) {
   const lastRow = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='topics_topped_at'").first();
   const last = lastRow?.value ? Date.parse(lastRow.value) : 0;
 
-  if (last && Date.now() - last < 20 * 3600 * 1000) return { ok: true, skipped: "recent", ...st };
+  if (last && Date.now() - last < 8 * 3600 * 1000) return { ok: true, skipped: "recent", ...st };
 
   const cats = ((await env.DB.prepare("SELECT category,count(*) n FROM custom_topics GROUP BY category ORDER BY n DESC").all()).results || []).map(r => r.category);
 
@@ -448,10 +448,22 @@ async function topUpTopicsIfNeeded(env) {
   const schedAll = ((await env.DB.prepare("SELECT topic FROM posts WHERE status='scheduled' AND topic IS NOT NULL AND topic<>''").all()).results || []).map(r => r.topic);
 
   /* قائمة ممنوعة + فحص تشابه على مستوى الكلمات المفتاحية لمنع تكرار نفس الموضوع بصياغة مختلفة */
-  const forbidden = [...new Set([...have, ...usedAll, ...schedAll])].slice(0, 90);
+  const vidRow = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='video_topics'").first();
+  const vidTopics = String(vidRow?.value || "").split("\n").map(x => x.trim()).filter(Boolean);
+  const forbidden = [...new Set([...vidTopics, ...schedAll, ...have, ...usedAll])];
   const STOP = new Set(["مصر","العالم","التاريخ","تاريخ","كيف","لماذا","ماذا","الذي","التي","فى","في","من","على","عن","بين","بعد","قبل","أول","أكبر","حين","كان","هو","هي","قصة","سر","أصل","القدماء","القديم","الحديث","الحديثة","الذين","هذه","هذا","ذلك","حول","خلال","عندما","بسبب","دون"]);
   const toks = x => String(x).replace(/[^\u0621-\u064Aa-zA-Z0-9\s]/g, " ").split(/\s+/).filter(w => w.length >= 4 && !STOP.has(w));
-  const blocked = new Set(forbidden.flatMap(toks));
+  const known = forbidden.map(t => new Set(toks(t)));
+  /* تكرار = كلمتان مفتاحيتان مشتركتان فأكثر، أو كلمة مشتركة في موضوع قصير (حتى كلمتين) */
+  const isDup = topic => {
+   const a = new Set(toks(topic));
+   if (!a.size) return true;
+   return known.some(k => {
+    let n = 0;
+    for (const w of a) if (k.has(w)) n++;
+    return n >= 2 || (n >= 1 && (a.size <= 2 || k.size <= 2));
+   });
+  };
 
   let added = 0;
 
@@ -461,7 +473,7 @@ async function topUpTopicsIfNeeded(env) {
     "شروط إلزامية: اعتمد فقط على أحداث وشخصيات وأماكن وحقائق موثقة ومعروفة، ولا تخترع قصصاً أو أرقاماً أو تفاصيل غير مؤكدة.\n" +
     "اختر لكل موضوع تصنيفاً من هذه القائمة فقط: " + cats.slice(0, 12).join("، ") + "\n" +
     "ممنوع الاقتراب من أي موضوع في هذه القائمة، ولو بصياغة مختلفة أو بكلمات مرادفة:\n" +
-    forbidden.slice(0, 60).map(t => "- " + t).join("\n") + "\n" +
+    forbidden.slice(0, 150).map(t => "- " + t.slice(0, 80)).join("\n") + "\n" +
     "أخرج كل موضوع في سطر واحد بالصيغة: التصنيف|الموضوع\n" +
     "بدون ترقيم ولا شرح ولا أي نص إضافي.";
 
@@ -479,7 +491,7 @@ async function topUpTopicsIfNeeded(env) {
     const topic = String(line.slice(i + 1)).replace(/^[-*\d.\s]+/, "").trim().slice(0, 120);
 
     if (topic.length < 8 || have.has(topic) || usedAll.has(topic)) continue;
-    if (toks(topic).some(w => blocked.has(w))) continue;
+    if (isDup(topic)) continue;
 
     const r = await env.DB.prepare("INSERT OR IGNORE INTO custom_topics (category,topic) VALUES (?,?)")
      .bind(cats.includes(cat) ? cat : cats[0], topic).run();
@@ -487,7 +499,7 @@ async function topUpTopicsIfNeeded(env) {
     if (r.meta?.changes) {
      added++;
      have.add(topic);
-     toks(topic).forEach(w => blocked.add(w));
+     known.push(new Set(toks(topic)));
     }
    }
   }
