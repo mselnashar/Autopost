@@ -361,6 +361,24 @@ export async function handleQueue(request, env, url) {
  }
 
  /* إعادة كتابة مقال قديم في مكانه (نفس الرابط والتسميات) مع حفظ نسخة قديمة في D1 */
+ /* إصلاح تضمين يوتيوب اللي بيخرّب صورة الكارت: يستبدل رابط الفيديوهات المضمّن بنسخة قائمة تشغيل
+    ما Bloggerش بيستخرج منها thumbnail وهمي، فالكارت بيرجع لصورة المقال. x-id */
+ if (url.pathname === "/api/queue/blog-fixembed" && request.method === "POST") {
+  const id = request.headers.get("x-id") || "";
+  if (!/^\d+$/.test(id)) return json({ ok: false, error: "x-id غير صحيح" }, 400);
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${id}`;
+  const old = await (await fetch(base, { headers: { Authorization: "Bearer " + t } })).json();
+  if (!old.id) return json({ ok: false, error: old.error?.message || "المقال غير موجود" }, 404);
+  const c0 = old.content || "";
+  const c1 = c0.replace(/https:\/\/www\.youtube\.com\/embed\/videoseries\?list=([A-Za-z0-9_-]+)/g, "https://www.youtube.com/embed?listType=playlist&list=$1");
+  if (c1 === c0) return json({ ok: true, id, changed: false, note: "مفيش iframe من نوع videoseries" });
+  const r = await fetch(base, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ content: c1 }) });
+  const d = await r.json().catch(() => ({}));
+  return json({ ok: r.ok, http: r.status, id, changed: true, error: d.error?.message });
+ }
+
  if (url.pathname === "/api/queue/blog-rewrite" && request.method === "POST") {
   const id = request.headers.get("x-id") || "";
   if (!/^\d+$/.test(id)) return json({ ok: false, error: "x-id غير صحيح" }, 400);

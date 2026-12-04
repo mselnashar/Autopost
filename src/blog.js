@@ -124,7 +124,7 @@ function buildBlogHtml(body, image) {
   : "";
 
  return pic + body + credit +
-  '\n<h3>شاهد على يوتيوب</h3><div style="text-align:center"><iframe width="320" height="180" src="https://www.youtube.com/embed/videoseries?list=UU9BlY3wJMZQLBI72DlVGsHw" title="فيديوهات أقوال" frameborder="0" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe></div><p><a href="https://www.youtube.com/channel/UC9BlY3wJMZQLBI72DlVGsHw">قناة أقوال على يوتيوب</a></p>' +
+  '\n<h3>شاهد على يوتيوب</h3><div style="text-align:center"><iframe width="320" height="180" src="https://www.youtube.com/embed?listType=playlist&list=UU9BlY3wJMZQLBI72DlVGsHw" title="فيديوهات أقوال" frameborder="0" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe></div><p><a href="https://www.youtube.com/channel/UC9BlY3wJMZQLBI72DlVGsHw">قناة أقوال على يوتيوب</a></p>' +
   '\n<p>تابعنا على فيسبوك: <a href="https://facebook.com/aqwwaal">facebook.com/aqwwaal</a> | قناتنا على تليجرام: <a href="https://t.me/aqwwaal">t.me/aqwwaal</a></p>' +
   '\n<p>تصفّح <a href="https://aqwwaal.blogspot.com/p/blog-page_157.html">خريطة المدونة</a> وأقسامها، أو تعرّف على <a href="https://aqwwaal.blogspot.com/p/blog-page_04.html">من نحن</a> و<a href="https://aqwwaal.blogspot.com/p/blog-page_235.html">سياسة التحرير</a>. لتصويب أي معلومة <a href="https://aqwwaal.blogspot.com/p/contact-us-e-mail-address.html">راسلنا</a>.</p>';
 }
