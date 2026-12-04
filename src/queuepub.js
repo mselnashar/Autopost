@@ -79,6 +79,26 @@ export async function handleQueue(request, env, url) {
   return json(r, r.ok ? 200 : 400);
  }
 
+ /* نشر مسودة فشلت صورتها: يستبدل الصورة بصورة صالحة (أو مولّدة) ثم ينشر. x-post-id */
+ if (url.pathname === "/api/queue/publish-draft" && request.method === "POST") {
+  const pid = Number(request.headers.get("x-post-id")) || 0;
+  const p = await env.DB.prepare("SELECT id,status,content,image_url,topic FROM posts WHERE id=?").bind(pid).first();
+  if (!p || p.status !== "draft") return json({ ok: false, error: "مش مسودة" }, 404);
+  const { findWorkingImage, saveImageToPost } = await import("./images.js");
+  const { publishStoredPost } = await import("./auto.js");
+  const { topicFromContent } = await import("./config.js");
+  const img = await findWorkingImage(env, String(p.topic || topicFromContent(p.content)), { postId: pid, context: p.content, skip: p.image_url ? [p.image_url] : [] });
+  await saveImageToPost(env, pid, img);
+  const fb = await publishStoredPost(env, pid, "draft");
+  return json({ ok: true, post_id: pid, fb, image: img.url, generated: !!img.generated, link: await fbPermalink(env, fb) });
+ }
+
+ if (url.pathname === "/api/queue/gen-test" && request.method === "POST") {
+  const { generateTopicImage } = await import("./images.js");
+  try { const i = await generateTopicImage(env, url.searchParams.get("topic") || "حفر قناة السويس"); return json({ ok: true, url: i.url }); }
+  catch (e) { return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 500); }
+ }
+
  if (url.pathname === "/api/queue/notify-test" && request.method === "POST") {
   if (!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID)) return json({ ok: false, error: "TELEGRAM_BOT_TOKEN أو TELEGRAM_CHAT_ID غير مضبوط" }, 400);
   const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {

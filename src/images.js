@@ -143,6 +143,7 @@ async function searchCommons(query) {
   .map(p => {
    const i = p.imageinfo?.[0];
    if (!i?.thumburl || !i.descriptionurl) return null;
+   if (/أقوال|اقوال|الغلاف|\blogo\b|\bcover\b/i.test(String(p.title || ""))) return null;
    if (!["image/jpeg", "image/png"].includes(i.mime)) return null;
    if (i.width < MIN_IMG_W || i.height < MIN_IMG_H) return null;
 
@@ -279,7 +280,45 @@ async function saveImageToPost(env, postId, image) {
  }
 }
 
+/* توليد صورة تعبّر عن الموضوع (Workers AI، الطبقة المجانية) عندما لا توجد صورة صالحة */
+async function generateTopicImage(env, topic, context = "") {
+ if (!env.AI || !env.MEDIA) throw Error("توليد الصور غير مفعّل");
+ let en = "";
+ try { en = await topicToEnglish(env, topic, context); } catch (e) {}
+ const prompt = "Historical illustration, painterly oil painting style, dramatic warm lighting, wide landscape composition, depicting: " + (en || topic) + ". No text, no letters, no logos, no watermark.";
+ const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+ const b64 = res?.image;
+ if (!b64) throw Error("لم يرجع نموذج الصور صورة");
+ const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+ const key = "gen-" + crypto.randomUUID() + ".jpg";
+ await env.MEDIA.put(key, bin, { httpMetadata: { contentType: "image/jpeg" } });
+ return { url: "https://aqwal-bot.mselnashar.workers.dev/media/" + key, page: "https://aqwwaal.blogspot.com", author: "", license: "AI-generated", fallback: 0, generated: 1, logId: null };
+}
+
+/* صورة صالحة فعلاً: يتحقق من إمكانية تحميلها، يجرّب غيرها، ثم يولّد صورة */
+async function findWorkingImage(env, topic, opts = {}) {
+ const skip = [...(opts.skip || [])];
+ let lastErr = null;
+ for (let i = 0; i < 3; i++) {
+  let img;
+  try { img = await findTopicImage(env, topic, { ...opts, skip }); } catch (e) { lastErr = e; break; }
+  try {
+   const r = await fetchWikiImage(img.url);
+   try { await r.body?.cancel(); } catch (e) {}
+   return img;
+  } catch (e) {
+   lastErr = e;
+   skip.push(img.url);
+  }
+ }
+ try {
+  return await generateTopicImage(env, topic, opts.context || "");
+ } catch (e) {
+  throw Error("تعذر إيجاد صورة صالحة ولا توليد صورة: " + String(e.message || lastErr?.message || e).slice(0, 160));
+ }
+}
+
 /* القصص لا تدعم نصاً مرافقاً، فلا نستخدم تلقائياً إلا صوراً لا تشترط ذكر المصدر */
 const isCreditFree = license => /public domain|cc0|^pd([\s-]|$)/i.test(license || "");
 
-export { WIKI_UA, applyWikiUA, licenseOk, isCreditFree, fetchWikiImage, requireImage, topicToEnglish, searchCommons, findTopicImage, saveImageToPost };
+export { generateTopicImage, findWorkingImage, WIKI_UA, applyWikiUA, licenseOk, isCreditFree, fetchWikiImage, requireImage, topicToEnglish, searchCommons, findTopicImage, saveImageToPost };

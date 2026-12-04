@@ -115,7 +115,9 @@ function buildBlogHtml(body, image) {
   ? `<div style="text-align:center"><img src="${escHtml(image.url)}" alt="" style="max-width:100%;height:auto;border-radius:8px"></div>\n`
   : "";
 
- const credit = image?.url
+ const credit = image?.license === "AI-generated"
+  ? "\n<p><small>🎨 صورة توضيحية مولّدة بالذكاء الاصطناعي.</small></p>"
+  : image?.url
   ? `\n<p><small>📷 مصدر الصورة: <a href="${escHtml(image.page)}" rel="noopener">Wikimedia Commons</a>` +
     (image.author ? " — " + escHtml(image.author) : "") +
     (image.license ? " — " + escHtml(image.license) : "") + "</small></p>"

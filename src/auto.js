@@ -15,7 +15,7 @@ import { TOPICS, topicFromContent, stripMd } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 import { cairoSlot, getHours } from "./time.js";
 import { generateAutoContent, generateArticle } from "./generation.js";
-import { findTopicImage, requireImage, isCreditFree, saveImageToPost } from "./images.js";
+import { findWorkingImage, requireImage, isCreditFree, saveImageToPost } from "./images.js";
 import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { publishPost, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify, notifyChannel, TG_CHANNEL_LINK } from "./notify.js";
@@ -150,7 +150,7 @@ async function runAutomaticPost(env, scheduledTime) {
   /* الصورة أولاً: إن لم توجد وكان require_image مفعّلاً يتوقف التشغيل ويُسجَّل السبب */
   let image = null;
   try {
-   image = await findTopicImage(env, topic);
+   image = await findWorkingImage(env, topic);
   } catch (e) {
    if (await requireImage(env)) throw e;
    console.log("Image search:", e.message);
@@ -332,7 +332,7 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
   /* لا بحث جديد إن كانت الصورة محفوظة */
   if (!image) {
    try {
-    image = await findTopicImage(env, topicFromContent(content), { postId: id, context: content });
+    image = await findWorkingImage(env, topicFromContent(content), { postId: id, context: content });
     await saveImageToPost(env, id, image);
    } catch (e) {
     if (await requireImage(env)) throw e;

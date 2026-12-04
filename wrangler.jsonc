@@ -3,6 +3,7 @@
   "name": "aqwal-bot",
   "main": "src/index.js",
   "compatibility_date": "2026-11-08",
+  "ai": { "binding": "AI" },
   "r2_buckets": [
     {
       "binding": "MEDIA",
