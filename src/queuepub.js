@@ -302,6 +302,67 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, words: a.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, h2: (a.body.match(/<h2>/g) || []).length, title: a.title, proofread: a.proofread, lead: a.body.replace(/<[^>]*>/g, " ").slice(0, 300) });
  }
 
+ /* وصف SEO (Search Description) لكل مقال عبر Blogger API.
+    GET  ?list=1  => قائمة المقالات (id, title, published, وصف موجود؟)
+    POST {ids:[...], dry?:true} => يبني وصفًا من نص المقال (حتى 150 حرفًا) ويضبط customMetaData */
+ if (url.pathname === "/api/queue/blog-meta") {
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const api = `https://www.googleapis.com/blogger/v3/blogs/${bid}`;
+  const plain = (h) => (h || "")
+   .replace(/<div style="text-align:center">[\s\S]*?<\/div>/g, " ")
+   .replace(/<p><small>📷[\s\S]*?<\/small><\/p>/g, " ")
+   .replace(/<h[1-6][^>]*>[\s\S]*?<\/h[1-6]>/g, " ")
+   .replace(/<[^>]+>/g, " ")
+   .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+   .replace(/\s+/g, " ").trim();
+  const build = (content, title) => {
+   let txt = plain(content).replace(/^[\s:،.-]+/, "");
+   if (txt.length <= 150) return txt;
+   let cut = txt.slice(0, 150);
+   const sp = cut.lastIndexOf(" ");
+   if (sp > 110) cut = cut.slice(0, sp);
+   return cut.replace(/[،,.\s]+$/, "");
+  };
+  if (request.method === "GET") {
+   const out = [];
+   let pageToken = "";
+   for (let i = 0; i < 6; i++) {
+    const u = new URL(api + "/posts");
+    u.searchParams.set("maxResults", "50");
+    u.searchParams.set("fields", "items(id,title,published,customMetaData),nextPageToken");
+    if (pageToken) u.searchParams.set("pageToken", pageToken);
+    const r = await fetch(u.toString(), { headers: { Authorization: "Bearer " + t } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message }, 500);
+    for (const it of d.items || []) out.push({ id: it.id, title: it.title, published: it.published, hasMeta: !!it.customMetaData, meta: it.customMetaData || "" });
+    pageToken = d.nextPageToken || "";
+    if (!pageToken) break;
+   }
+   return json({ ok: true, count: out.length, posts: out });
+  }
+  if (request.method === "POST") {
+   let body = {};
+   try { body = await request.json(); } catch (e) {}
+   const ids = Array.isArray(body.ids) ? body.ids.filter((x) => /^\d+$/.test(String(x))) : [];
+   if (!ids.length) return json({ ok: false, error: "ids مطلوبة" }, 400);
+   const dry = !!body.dry;
+   const results = [];
+   for (const id of ids) {
+    const g = await fetch(`${api}/posts/${id}`, { headers: { Authorization: "Bearer " + t } });
+    const post = await g.json().catch(() => ({}));
+    if (!g.ok || !post.id) { results.push({ id, http: g.status, error: post.error?.message || "غير موجود" }); continue; }
+    const desc = build(post.content, post.title);
+    if (dry) { results.push({ id, title: post.title, desc, len: desc.length, dry: true }); continue; }
+    const r = await fetch(`${api}/posts/${id}`, { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ id, customMetaData: desc }) });
+    const d = await r.json().catch(() => ({}));
+    results.push({ id, http: r.status, ok: r.ok, len: desc.length, saved: d.customMetaData || "", error: d.error?.message });
+    await new Promise((res) => setTimeout(res, 350));
+   }
+   return json({ ok: results.every((x) => x.ok !== false), count: results.length, results });
+  }
+ }
+
  /* إعدادات المدونة (الاسم والوصف): GET للقراءة، POST لتحديث الاسم/الوصف. جسم JSON {name, description} */
  if (url.pathname === "/api/queue/blog-settings") {
   const t = await getGoogleToken(env);
