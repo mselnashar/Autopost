@@ -84,6 +84,15 @@ export async function handleQueue(request, env, url) {
   });
  }
 
+ /* صفحات المدونة الثابتة (قراءة فقط) */
+ if (url.pathname === "/api/queue/blog-pages" && request.method === "GET") {
+  const t = await getGoogleToken(env);
+  const bid = await (await import("./blog.js")).getBlogId(env);
+  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/pages?status=live&status=draft&fetchBodies=true&view=ADMIN`, { headers: { Authorization: "Bearer " + t } });
+  const d = await r.json();
+  return json({ http: r.status, items: (d.items || []).map(x => ({ id: x.id, title: x.title, url: x.url, status: x.status, content: String(x.content || "").slice(0, 1500) })), error: d.error?.message });
+ }
+
  /* قناة يوتيوب (قراءة فقط) */
  if (url.pathname === "/api/queue/yt-channel" && request.method === "GET") {
   const { ytAccessToken } = await import("./video.js");
