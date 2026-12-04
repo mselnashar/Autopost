@@ -70,6 +70,20 @@ export async function handleQueue(request, env, url) {
   return json({ ok: !!(r.ok && d.ok), http: r.status, description: d.description || null });
  }
 
+ /* معلومات اتصال تيليجرام (قراءة فقط، لا ترسل رسائل ولا تكشف التوكن) */
+ if (url.pathname === "/api/queue/notify-info" && request.method === "GET") {
+  const base = `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}`;
+  const me = await (await fetch(base + "/getMe")).json().catch(() => ({}));
+  const chat = await (await fetch(base + "/getChat?chat_id=" + encodeURIComponent(env.TELEGRAM_CHAT_ID))).json().catch(() => ({}));
+  const wh = await (await fetch(base + "/getWebhookInfo")).json().catch(() => ({}));
+  const c = chat.result || {};
+  return json({
+   bot: me.ok ? { username: me.result.username, name: me.result.first_name, is_bot: me.result.is_bot } : { error: me.description },
+   chat: chat.ok ? { type: c.type, username: c.username || null, first_name: c.first_name || null, title: c.title || null, id_is_negative: String(env.TELEGRAM_CHAT_ID).startsWith("-") } : { error: chat.description },
+   webhook_set: !!wh.result?.url, pending: wh.result?.pending_update_count ?? null
+  });
+ }
+
  /* قناة يوتيوب (قراءة فقط) */
  if (url.pathname === "/api/queue/yt-channel" && request.method === "GET") {
   const { ytAccessToken } = await import("./video.js");
