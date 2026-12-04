@@ -129,7 +129,7 @@ async function runAutomaticPost(env, scheduledTime) {
 
  try {
   const old = await env.DB.prepare(
-   "SELECT topic FROM auto_topics ORDER BY id DESC LIMIT 30"
+   "SELECT topic FROM auto_topics WHERE created_at >= datetime('now','-30 days')"
   ).all();
 
   const used = new Set((old.results || []).map(x => x.topic));
@@ -413,7 +413,7 @@ const TOPUP_MAX = 30;           /* أقصى عدد مواضيع في الدور�
 
 async function topicPoolStats(env) {
  const custom = ((await env.DB.prepare("SELECT topic FROM custom_topics").all()).results || []).map(r => r.topic);
- const old = ((await env.DB.prepare("SELECT topic FROM auto_topics ORDER BY id DESC LIMIT 30").all()).results || []).map(r => r.topic);
+ const old = ((await env.DB.prepare("SELECT topic FROM auto_topics WHERE created_at >= datetime('now','-30 days')").all()).results || []).map(r => r.topic);
  const sched = ((await env.DB.prepare("SELECT topic FROM posts WHERE status='scheduled' AND topic IS NOT NULL AND topic<>''").all()).results || []).map(r => r.topic);
  const used = new Set([...old, ...sched]);
  const fresh = custom.filter(t => !used.has(t));
