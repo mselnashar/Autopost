@@ -3,7 +3,7 @@
  *   POST /api/queue/publish   (x-number, x-description مشفّر، جسم الطلب = mp4)
  *   GET  /api/queue/receipts  (?number= اختياري)
  * كل منصة لها صف في video_receipts: started | ok | failed. صف started بلا نتيجة = غير مؤكد، لا يُعاد النشر تلقائيًا. */
-import { json, MAX_REEL_BYTES, GRAPH_VERSION, stripMd, topicFromContent } from "./config.js";
+import { json, MAX_REEL_BYTES, GRAPH_VERSION, pageId, stripMd, topicFromContent } from "./config.js";
 import { publishReel, fbPermalink } from "./facebook.js";
 import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
 import { platformEnabled } from "./platforms.js";
@@ -99,6 +99,84 @@ export async function handleQueue(request, env, url) {
   const img = { url: (await env.DB.prepare("SELECT image_url FROM posts WHERE id=?").bind(pid).first())?.image_url, generated: false };
   const fb = await publishStoredPost(env, pid, "draft");
   return json({ ok: true, post_id: pid, fb, image: img.url, kept: keep, ms: Date.now() - t0, link: await fbPermalink(env, fb) });
+ }
+
+ /* فحص صحة من غير نشر فعلي — سيناريو واحد لكل طلب (?scenario=live|bad-image|all-fail|text-only)
+    لا ينشر أي منشور ولا يغيّر حالة أي مسودة. ?upload=1 يجرّب رفع صورة غير منشورة لفيسبوك. */
+ if (url.pathname === "/api/queue/selftest" && request.method === "POST") {
+  const { publishWithFallbacks } = await import("./auto.js");
+  const { withCard, withLogo } = await import("./cardgen.js");
+  const { uploadPhoto } = await import("./facebook.js");
+
+  const broken = "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/no-such-file-aqwal.jpg/1280px-no-such-file-aqwal.jpg";
+  const scenario = url.searchParams.get("scenario") || "live";
+  const t0 = Date.now();
+  let r = { ok: false, error: "سيناريو غير معروف" };
+
+  try {
+   if (scenario === "bad-image") {
+    /* صورة محفوظة بايظة (404) وقت النشر → لازم يعيد المحاولة بصورة جديدة وينجح */
+    let calls = 0;
+    const publisher = async img => {
+     calls++;
+     if (calls === 1) throw Error("تعذر تحميل الصورة (404) [محاكاة]");
+     return { fb: "mock-" + calls, image: img };
+    };
+    const res = await publishWithFallbacks(env, "اختبار داخلي — لا يُنشر", { url: broken, page: "", author: "", license: "" }, { topic: "سفينة الكارباتيا", title: "اختبار", publisher });
+    r = { ok: res.attempts.length === 1 && !!res.image?.url && res.image.url !== broken && (res.image.bytes?.length || 0) > 1000, attempts: res.attempts, image: res.image?.url || null, bytes: res.image?.bytes?.length || 0 };
+   } else if (scenario === "all-fail") {
+    /* كل المسارات فاشلة (نشر + بحث + توليد) → لازم يجرّب الثلاثة ويرمي سبب مجمع */
+    const always = async () => { throw Error("محاكاة فشل النشر"); };
+    try {
+     await publishWithFallbacks(env, "اختبار", { url: broken }, { topic: "موضوع غير موجود إطلاقا", publisher: always, textPublisher: always, noGenerate: true, title: "اختبار" });
+     r = { ok: false, error: "متوقع خطأ ولم يحدث" };
+    } catch (e) {
+     const m = String(e.message || e);
+     r = { ok: /المحاولة الأولى/.test(m) && /صورة جديدة/.test(m) && /من غير صورة/.test(m), error: m.slice(0, 400) };
+    }
+   } else if (scenario === "text-only") {
+    /* آخر حل: منشور نصي من غير صورة */
+    const failImg = async () => { throw Error("محاكاة فشل نشر الصورة"); };
+    const okText = async () => ({ fb: "mock-text", image: null });
+    const res = await publishWithFallbacks(env, "اختبار", { url: broken }, { topic: "سفينة الكارباتيا", publisher: failImg, textPublisher: okText, title: "اختبار" });
+    r = { ok: res.label === "من غير صورة" && res.attempts.length >= 2, label: res.label, attempts: res.attempts };
+   } else if (scenario === "live") {
+    /* فحص حقيقي من غير نشر: صورة الموضوع المجدول القادم + البطاقة والشعار + المفاتيح */
+    const nxt = await env.DB.prepare("SELECT id, topic, content FROM posts WHERE status='scheduled' ORDER BY scheduled_at LIMIT 1").first();
+    const topic = nxt?.topic || "حفر قناة السويس";
+    const img = await findWorkingImage(env, topic, { context: nxt?.content || "" });
+    const card = await withCard(env, img, { title: topic, content: nxt?.content || "", category: "الثقافة والعلوم" });
+    const logo = await withLogo(env, img);
+
+    let fbUpload = null;
+    if (url.searchParams.get("upload") === "1") {
+     try { fbUpload = { ok: !!await uploadPhoto(env, "فحص داخلي — صورة غير منشورة", { ...card, unpublished: true }) }; }
+     catch (e) { fbUpload = { ok: false, error: String(e.message || e).slice(0, 200) }; }
+    }
+
+    let fb = { ok: false, error: "لم يُفحص" };
+    try {
+     const rr = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${pageId(env)}?fields=id,name&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
+     const d = await rr.json().catch(() => ({}));
+     fb = { ok: !!d.id, page: d.name || null, error: d.error?.message || null };
+    } catch (e) { fb = { ok: false, error: String(e.message || e).slice(0, 200) }; }
+
+    let tg = { ok: false, error: "لم يُفحص" };
+    try {
+     const rr = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getMe`);
+     const d = await rr.json().catch(() => ({}));
+     tg = { ok: !!d.ok, bot: d.result?.username || null };
+    } catch (e) { tg = { ok: false, error: String(e.message || e).slice(0, 200) }; }
+
+    const prepare = { ok: !!(img?.url && card?.url && logo?.url && card.bytes?.length), topic, source: img?.generated ? "generated" : (img?.fallback ? "fallback" : "commons"), card: !!card?.card, logo: !!logo?.logoOnly, bytes: card?.bytes?.length || 0 };
+    const parts = [prepare, fb, tg, ...(fbUpload ? [fbUpload] : [])];
+    r = { ok: parts.every(x => x.ok), prepare, fb, telegram: tg, ...(fbUpload ? { fbUpload } : {}) };
+   }
+  } catch (e) {
+   r = { ok: false, error: String(e.message || e).slice(0, 400) };
+  }
+
+  return json({ scenario, ms: Date.now() - t0, ...r }, r.ok ? 200 : 500);
  }
 
  if (url.pathname === "/api/queue/gen-test" && request.method === "POST") {

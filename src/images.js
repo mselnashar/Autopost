@@ -312,6 +312,7 @@ async function findWorkingImage(env, topic, opts = {}) {
   }
  }
  try {
+  if (opts.noGenerate) throw Error("توليد الصور متوقف (noGenerate)");
   return await generateTopicImage(env, topic, opts.context || "");
  } catch (e) {
   throw Error("تعذر إيجاد صورة صالحة ولا توليد صورة: " + String(e.message || lastErr?.message || e).slice(0, 160));

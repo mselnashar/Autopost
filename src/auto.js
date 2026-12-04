@@ -17,7 +17,7 @@ import { cairoSlot, getHours } from "./time.js";
 import { generateAutoContent, generateArticle } from "./generation.js";
 import { findWorkingImage, requireImage, isCreditFree, saveImageToPost, fetchWikiImage } from "./images.js";
 import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
-import { publishPost, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
+import { publishPost, publishToFacebook, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify, notifyChannel, TG_CHANNEL_LINK } from "./notify.js";
 import { callGemini } from "./gemini.js";
 import { publishExtraPlatforms } from "./platforms.js";
@@ -229,9 +229,15 @@ async function runAutomaticPost(env, scheduledTime) {
 
   /* النشر: فيسبوك بالبطاقة المصممة، والمنصات الإضافية بالصورة الأصلية مع الشعار */
   image = await ensurePubImage(env, image, topic, { postId, context: content });
-  const pubImage = await withCard(env, image, { title: cardTitle, content, category });
+
+  /* نشر مع إعادات محاولة: صورة جديدة ثم منشور نصي — مايتسجلش failed قبل ما يجرّبهم */
+  const pubRes = await publishWithFallbacks(env, content, image, { title: cardTitle, category, topic, postId });
+
+  image = pubRes.image;
+
   const logoImage = await withLogo(env, image);
-  const fbId = await publishPost(env, content, pubImage);
+  const fbId = pubRes.fb;
+  const retryNote = pubRes.attempts.length ? " (بعد إعادة محاولة: " + pubRes.attempts.join("؛ ") + ")" : "";
 
   /* المنصات الإضافية المفعّلة — فشلها لا يؤثر على المنشور */
   const extras = await publishExtraPlatforms(env, content, logoImage);
@@ -247,7 +253,7 @@ async function runAutomaticPost(env, scheduledTime) {
 
   await env.DB.prepare(
    "INSERT INTO publish_logs (post_id,result,message,fb_post_id,image_url,platforms) VALUES (?,'success',?,?,?,?)"
-  ).bind(postId, fbId, fbId, image?.url || null, JSON.stringify(extras.results)).run();
+  ).bind(postId, fbId + retryNote, fbId, image?.url || null, JSON.stringify(extras.results)).run();
 
   /* قصة تلقائية (اختيارية) — فشلها لا يؤثر على المنشور */
   let storyNote = "";
@@ -333,6 +339,63 @@ async function ensurePubImage(env, image, topic, opts = {}) {
  return img;
 }
 
+/* نشر مع إعادات محاولة: الصورة المجهزة، ثم صورة جديدة (بحث ثم توليد)، ثم من غير صورة كآخر حل.
+   الإعادة لا تحصل إلا لو فشل النشر نفسه؛ لو فيسبوك رجّع معرّفاً مايتكررش النشر. */
+async function publishWithFallbacks(env, content, image, meta = {}) {
+ const attempts = [];
+
+ const realPublish = async img => {
+  const pub = img ? await withCard(env, img, { title: meta.title || "", content, category: meta.category }) : null;
+  return { fb: await publishPost(env, content, pub), image: img };
+ };
+
+ const realText = async () => ({ fb: await publishToFacebook(env, content), image: null });
+
+ const publish = meta.publisher || realPublish;
+ const textPublish = meta.textPublisher || realText;
+
+ const run = async (img, label) => {
+  try {
+   const r = await publish(img);
+   return { ...r, attempts, label };
+  } catch (e) {
+   attempts.push(label + ": " + String(e.message || e).slice(0, 200));
+   return null;
+  }
+ };
+
+ let r = await run(image, "المحاولة الأولى");
+
+ if (r) return r;
+
+ /* إعادة المحاولة: صورة جديدة بالبحث ثم التوليد (مع استبعاد الرابط الفاشل) */
+ try {
+  const fresh = await findWorkingImage(env, meta.topic || topicFromContent(content), {
+   context: content,
+   skip: image?.url ? [image.url] : [],
+   noGenerate: !!meta.noGenerate
+  });
+
+  if (meta.postId) await saveImageToPost(env, meta.postId, fresh);
+
+  r = await run(fresh, "إعادة المحاولة بصورة جديدة");
+
+  if (r) return r;
+ } catch (e) {
+  attempts.push("صورة جديدة: " + String(e.message || e).slice(0, 200));
+ }
+
+ /* آخر حل: منشور نصي من غير صورة */
+ try {
+  const t = await textPublish();
+  return { ...t, attempts, label: "من غير صورة" };
+ } catch (e) {
+  attempts.push("من غير صورة: " + String(e.message || e).slice(0, 200));
+ }
+
+ throw Error("فشل النشر بعد كل المحاولات — " + attempts.join(" | "));
+}
+
 /* نشر مسودة أو منشور مجدول — منطق مشترك بين لوحة التحكم والمجدول */
 async function publishStoredPost(env, id, fromStatus = "draft") {
  await ensureAutoSchema(env.DB);
@@ -373,9 +436,20 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
   /* تجهيز الصورة للنشر: بايتات مضمونة أو بديل/توليد — حتى لو تعذّر جلب المحفوظة */
   image = await ensurePubImage(env, image, topicFromContent(content), { postId: id, context: content });
 
-  const pubImage = await withCard(env, image, { title: topicFromContent(content), content, category: p.post_type });
+  /* نشر مع إعادات محاولة: صورة جديدة ثم منشور نصي — مايتسجلش failed قبل ما يجرّبهم */
+  const pubRes = await publishWithFallbacks(env, content, image, {
+   title: topicFromContent(content),
+   category: p.post_type,
+   topic: p.topic || topicFromContent(content),
+   postId: id
+  });
+
+  image = pubRes.image;
+
   const logoImage = await withLogo(env, image);
-  const fb = await publishPost(env, content, pubImage);
+  const fb = pubRes.fb;
+
+  const retryNote = pubRes.attempts.length ? " (بعد إعادة محاولة: " + pubRes.attempts.join("؛ ") + ")" : "";
 
   const extras = await publishExtraPlatforms(env, content, logoImage);
 
@@ -385,7 +459,7 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
 
   await env.DB.prepare(
    "INSERT INTO publish_logs (post_id,result,message,fb_post_id,image_url,platforms) VALUES (?,'success',?,?,?,?)"
-  ).bind(id, fb, fb, image?.url || null, JSON.stringify(extras.results)).run();
+  ).bind(id, fb + retryNote, fb, image?.url || null, JSON.stringify(extras.results)).run();
 
   /* تسجيل الموضوع كمستخدم حتى لا يتكرر خلال 30 يوماً */
   try {
@@ -558,4 +632,4 @@ async function topUpTopicsIfNeeded(env) {
  }
 }
 
-export { pickTopic, autoDraftEnabled, runAutomaticPost, publishStoredPost, runDueScheduledPosts, topUpTopicsIfNeeded, topicPoolStats };
+export { pickTopic, autoDraftEnabled, runAutomaticPost, publishStoredPost, runDueScheduledPosts, topUpTopicsIfNeeded, topicPoolStats, publishWithFallbacks };
