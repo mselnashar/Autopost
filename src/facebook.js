@@ -13,6 +13,7 @@
  */
 import { GRAPH_VERSION, pageId, sleep } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
+import { notify } from "./notify.js";
 import { fetchWikiImage, requireImage } from "./images.js";
 
 /* ---------- النشر على فيسبوك ---------- */
@@ -95,7 +96,7 @@ async function publishToFacebook(env, message) {
 }
 
 /* نشر بالصورة. إذا كان require_image مفعّلاً لا يُنشر نص بلا صورة أبداً */
-async function publishPost(env, content, image) {
+async function publishPostRaw(env, content, image) {
  const mustHaveImage = await requireImage(env);
 
  if (!image?.url) {
@@ -110,6 +111,20 @@ async function publishPost(env, content, image) {
   console.log("Photo publish failed, fallback to text:", e.message);
   return publishToFacebook(env, content);
  }
+}
+
+/* نشر منشور على الصفحة + إشعار تيليجرام عند النجاح (الإشعار لا يؤثر على النشر) */
+async function publishPost(env, content, image) {
+ const id = await publishPostRaw(env, content, image);
+ try {
+  await notify(
+   env,
+   "✅ تم نشر منشور على صفحة أقوال\n" +
+   String(content || "").replace(/\s+/g, " ").trim().slice(0, 120) + "\n" +
+   "https://www.facebook.com/" + id
+  );
+ } catch (e) { console.log("notify post:", e.message); }
+ return id;
 }
 
 

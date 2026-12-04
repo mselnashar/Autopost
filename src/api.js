@@ -22,7 +22,7 @@ import { generateAutoContent, generateArticle, cleanArticleHtml } from "./genera
 import { WIKI_UA, applyWikiUA, fetchWikiImage, requireImage, licenseOk, findTopicImage, saveImageToPost } from "./images.js";
 import { publishPost, publishStoryBlob, publishReel, autoStoryEnabled } from "./facebook.js";
 import { blogConfigured, getGoogleToken, getBlogId, getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
-import { notifyReady } from "./notify.js";
+import { notifyReady, notify } from "./notify.js";
 import { autoDraftEnabled, publishStoredPost } from "./auto.js";
 import { scanAnalytics, analyticsOverview, categoryPerformance } from "./analytics.js";
 import { platformsStatus, publishExtraPlatforms, platformEnabled } from "./platforms.js";
@@ -870,6 +870,7 @@ export async function handleRequest(request, env) {
     } catch (e) {}
 
     const videoId = await publishReel(env, bytes, description.slice(0, 800));
+    await notify(env, "🎬 تم نشر ريل على فيسبوك\n" + description.split("\n")[0].slice(0, 100) + "\nhttps://www.facebook.com/reel/" + videoId);
 
     await ensurePublishLogsSchema(env.DB);
     await env.DB.prepare(
@@ -1119,6 +1120,7 @@ export async function handleRequest(request, env) {
 
     /* فيسبوك أولاً كالمعتاد */
     const videoId = await publishReel(env, bytes, description.slice(0, 800));
+    await notify(env, "🎬 تم نشر ريل على فيسبوك\n" + description.split("\n")[0].slice(0, 100) + "\nhttps://www.facebook.com/reel/" + videoId);
 
     await ensurePublishLogsSchema(env.DB);
     await env.DB.prepare(

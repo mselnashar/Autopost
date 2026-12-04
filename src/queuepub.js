@@ -13,6 +13,7 @@ import { findTopicImage } from "./images.js";
 import { getSetting } from "./video.js";
 import { stageVideo, deleteMedia } from "./media.js";
 import { ensureAutoSchema } from "./db.js";
+import { notify } from "./notify.js";
 
 let ready = false;
 
@@ -56,6 +57,17 @@ export async function handleQueue(request, env, url) {
   } catch (e) { out.youtube = { ok: false, error: String(e.message).slice(0, 120) }; }
   try { await getGoogleToken(env); out.blogger = { ok: true }; } catch (e) { out.blogger = { ok: false, error: String(e.message).slice(0, 160) }; }
   return json({ ok: true, health: out });
+ }
+
+ /* اختبار إشعار تيليجرام (يرجع سبب الرفض الحقيقي بدون كشف التوكن) */
+ if (url.pathname === "/api/queue/notify-test" && request.method === "POST") {
+  if (!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID)) return json({ ok: false, error: "TELEGRAM_BOT_TOKEN أو TELEGRAM_CHAT_ID غير مضبوط" }, 400);
+  const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+   method: "POST", headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: "✅ إشعارات النشر شغالة: هتوصلك رسالة هنا مع كل نشر (منشور، مقال، ريل أو شورت)." })
+  });
+  const d = await r.json().catch(() => ({}));
+  return json({ ok: !!(r.ok && d.ok), http: r.status, description: d.description || null });
  }
 
  /* قناة يوتيوب (قراءة فقط) */
@@ -450,6 +462,21 @@ export async function handleQueue(request, env, url) {
  if (want("youtube") && await platformEnabled(env, "youtube")) {
   await run("youtube", () => publishVideoToYouTube(env, bytes, title, description));
  }
+
+ try {
+  const links = {
+   facebook: id => "https://www.facebook.com/reel/" + id,
+   youtube: id => "https://youtu.be/" + id,
+   instagram: () => "(إنستغرام)"
+  };
+  const lines = [];
+  for (const [pf, r] of Object.entries(out)) {
+   if (r.skipped) continue;
+   if (r.status === "ok") lines.push("✅ " + pf + ": " + (links[pf] ? links[pf](r.id) : r.id));
+   else lines.push("⚠️ " + pf + ": " + (r.status === "failed" ? "فشل - " + String(r.error || "").slice(0, 120) : "غير مؤكد"));
+  }
+  if (lines.length) await notify(env, "🎬 فيديو رقم " + number + " — " + title + "\n" + lines.join("\n"));
+ } catch (e) { console.log("notify video:", e.message); }
 
  return json({ ok: true, number, results: out });
 }

@@ -13,6 +13,7 @@
  */
 import { BLOG_URL, escHtml } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
+import { notify } from "./notify.js";
 
 
 /* بيانات العميل: GOOGLE_* إن وُجدت وإلا نفس عميل يوتيوب؛ رمز التحديث من D1 (blog_refresh_token) أو GOOGLE_REFRESH_TOKEN */
@@ -155,6 +156,10 @@ async function publishBlogPost(env, { title, html, labels, published }) {
  const d = await r.json();
 
  if (!r.ok || !d.url) throw Error(d.error?.message || "فشل النشر على المدونة");
+
+ try {
+  await notify(env, (published ? "📰 مقال جديد على المدونة (مجدول)" : "📰 تم نشر مقال على المدونة") + "\n" + String(title || "").slice(0, 120) + "\n" + d.url);
+ } catch (e) { console.log("notify blog:", e.message); }
 
  return { id: d.id, url: d.url };
 }
