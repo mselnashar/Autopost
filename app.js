@@ -125,16 +125,16 @@
     const table = document.createElement("table");
     table.className = "tbl";
     const cg = document.createElement("colgroup");
-    [18, 32, 11, 12, 9, 9, 9].forEach(w => {
+    [["c-time"], ["c-state"], ["c-num"], ["c-num"], ["c-num"]].forEach(([c]) => {
       const col = document.createElement("col");
-      col.style.width = w + "%";
+      col.className = c;
       cg.appendChild(col);
     });
     table.appendChild(cg);
 
     const thead = document.createElement("thead");
     const head = document.createElement("tr");
-    ["القناة", "العنوان", "الموعد", "الحالة", "مشاهدات", "لايكات", "تعليقات"].forEach(h => {
+    ["الموعد", "الحالة", "مشاهدات", "لايكات", "تعليقات"].forEach(h => {
       const th = document.createElement("th");
       th.textContent = h;
       head.appendChild(th);
@@ -151,51 +151,56 @@
         const dayRow = document.createElement("tr");
         dayRow.className = "day";
         const dayCell = document.createElement("td");
-        dayCell.colSpan = 7;
+        dayCell.colSpan = 5;
         dayCell.textContent = ytDayLabel(r.slotAt);
         dayRow.appendChild(dayCell);
         tbody.appendChild(dayRow);
       }
-      const tr = document.createElement("tr");
 
-      const c1 = document.createElement("td");
-      c1.className = "nw";
-      c1.textContent = r.channelName;
-      tr.appendChild(c1);
-
-      const c2 = document.createElement("td");
+      /* سطر أول: القناة والعنوان */
+      const main = document.createElement("tr");
+      main.className = "rec-main";
+      const titleCell = document.createElement("td");
+      titleCell.colSpan = 5;
+      const ch = document.createElement("span");
+      ch.className = "ch";
+      ch.textContent = r.channelName;
+      titleCell.appendChild(ch);
       if (r.videoId) {
         const a = document.createElement("a");
         a.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(r.videoId);
         a.target = "_blank";
         a.rel = "noopener";
         a.textContent = r.title || r.videoId;
-        c2.appendChild(a);
+        titleCell.appendChild(a);
       } else {
-        c2.textContent = r.title || "—";
+        titleCell.appendChild(document.createTextNode(r.title || "—"));
       }
-      tr.appendChild(c2);
+      main.appendChild(titleCell);
+      tbody.appendChild(main);
 
-      const c3 = document.createElement("td");
-      c3.className = "dt";
-      c3.textContent = ytTime(r.slotAt);
-      tr.appendChild(c3);
+      /* سطر تاني: الموعد والحالة والأرقام — كلها ظاهرة على عرض الموبايل */
+      const meta = document.createElement("tr");
+      meta.className = "rec-meta";
+      const tm = document.createElement("td");
+      tm.className = "tm";
+      tm.textContent = ytTime(r.slotAt);
+      meta.appendChild(tm);
 
-      const c4 = document.createElement("td");
-      c4.className = "nw";
-      c4.textContent = YT_STATUS[r.status] || r.status;
-      if (r.status === "published") c4.classList.add("st-success");
-      if (r.status === "late") c4.classList.add("st-failed");
-      tr.appendChild(c4);
+      const st = document.createElement("td");
+      st.className = "st";
+      st.textContent = YT_STATUS[r.status] || r.status;
+      if (r.status === "published") st.classList.add("st-success");
+      if (r.status === "late") st.classList.add("st-failed");
+      meta.appendChild(st);
 
       [r.views, r.likes, r.comments].forEach(v => {
         const td = document.createElement("td");
         td.className = "num";
         td.textContent = v === null || v === undefined ? "—" : fmtNum(v);
-        tr.appendChild(td);
+        meta.appendChild(td);
       });
-
-      tbody.appendChild(tr);
+      tbody.appendChild(meta);
     });
     table.appendChild(tbody);
 

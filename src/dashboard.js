@@ -58,11 +58,14 @@ body.locked #loginView{display:flex}
 #loginView input{background:#fff;color:var(--t);text-align:center;padding:14px;border-radius:14px}
 #loginView button{width:100%;margin-top:12px;background:var(--g);color:#0a1830;font-weight:700;min-height:50px;border-radius:14px}
 #loginErr{min-height:24px;margin-top:12px;font-size:14px;color:#fecaca}
-.tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--c);border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom)}
-.tabs .wrap{display:flex;padding:0 4px}
-.tabs button{flex:1;background:none;color:var(--m);padding:10px 2px 12px;font-size:12px;border-radius:0;position:relative}
-.tabs button.active{color:var(--p);font-weight:700}
-.tabs button.active:before{content:"";position:absolute;top:0;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--g)}
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--c);border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -1px 8px rgba(0,0,0,.06)}
+.tabs .wrap{display:flex;padding:0;gap:0}
+.tabs button{flex:1 1 0;min-width:0;background:none;color:var(--m);padding:7px 1px 8px;font-size:10.5px;line-height:1.15;border-radius:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;font-weight:600;-webkit-tap-highlight-color:transparent}
+.tabs button svg{width:22px;height:22px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tabs button span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs button.active{color:var(--p);font-weight:800}
+.tabs button.active:before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--g)}
+.tabs button.active svg{stroke-width:2.1}
 .tab{display:none;padding:16px 0 24px}
 .tab.active{display:block}
 .card{background:var(--c);border:1px solid var(--b);border-top:3px solid var(--g);border-radius:12px;padding:18px;margin-bottom:14px}
@@ -120,14 +123,21 @@ html,body{overflow-x:hidden}
 .tbl td.act{width:1%;white-space:nowrap}
 .tbl td.act button{display:block;width:100%;margin:0 0 6px;min-height:34px}
 .tbl td.act button:last-child{margin-bottom:0}
-#ytTable{overflow-x:auto;-webkit-overflow-scrolling:touch}
-#ytTable .tbl{font-size:12.5px;table-layout:fixed;min-width:560px;line-height:1.5}
-#ytTable .tbl a{word-break:break-word}
-#ytTable .tbl th{font-size:11px;padding:6px 3px}
-#ytTable .tbl td{overflow-wrap:break-word}
-#ytTable .tbl th,#ytTable .tbl td{padding:7px 6px}
-#ytTable .tbl td.num{width:1%;white-space:nowrap;text-align:center}
-#ytTable .tbl tr.day td{background:var(--s);color:var(--p);font-weight:700;font-size:12.5px}
+#ytTable{overflow:visible}
+#ytTable .tbl{font-size:12px;table-layout:fixed;width:100%;line-height:1.45}
+#ytTable .tbl col.c-time{width:21%}
+#ytTable .tbl col.c-state{width:20%}
+#ytTable .tbl col.c-num{width:19.66%}
+#ytTable .tbl th{font-size:10px;padding:6px 2px;text-align:center;white-space:nowrap}
+#ytTable .tbl td{padding:5px 3px;overflow-wrap:break-word}
+#ytTable .tbl tr.rec-main td{padding:8px 6px 2px;border-bottom:0}
+#ytTable .tbl tr.rec-main .ch{display:inline-block;font-size:10px;font-weight:700;color:var(--m);background:var(--s);border-radius:6px;padding:1px 6px;margin-inline-end:5px;vertical-align:2px;white-space:nowrap}
+#ytTable .tbl tr.rec-main a{font-weight:700;color:var(--p);text-decoration:none}
+#ytTable .tbl tr.rec-meta td{padding:0 3px 8px;text-align:center;font-size:11.5px;color:var(--t);border-bottom:1px solid var(--b)}
+#ytTable .tbl tr.rec-meta td.tm{font-variant-numeric:tabular-nums;white-space:nowrap}
+#ytTable .tbl tr.rec-meta td.num{font-weight:700;font-variant-numeric:tabular-nums}
+#ytTable .tbl tr.rec-meta td.st{font-weight:700}
+#ytTable .tbl tr.day td{background:var(--s);color:var(--p);font-weight:700;font-size:11.5px;padding:5px 6px;text-align:right}
 .pubgrid{display:grid;gap:10px;margin-top:16px}
 .pubgrid button{min-height:52px;font-size:16px;font-weight:700}
 .kv td:first-child{color:var(--m);white-space:nowrap;width:1%}
@@ -176,12 +186,12 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div></header>
 
 <nav class="tabs"><div class="wrap">
-<button data-tab="home" class="active" onclick="showTab('home')">الرئيسية</button>
-<button data-tab="scheduled" onclick="showTab('scheduled')">المجدولة</button>
-<button data-tab="drafts" onclick="showTab('drafts')">المسودات</button>
-<button data-tab="reels" onclick="showTab('reels')">الفيديو</button>
-<button data-tab="youtube" onclick="showTab('youtube')">يوتيوب</button>
-<button data-tab="settings" onclick="showTab('settings')">الإعدادات</button>
+<button data-tab="home" class="active" onclick="showTab('home')"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/></svg><span>الرئيسية</span></button>
+<button data-tab="scheduled" onclick="showTab('scheduled')"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>المجدولة</span></button>
+<button data-tab="drafts" onclick="showTab('drafts')"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5V20.5H6z"/><path d="M13.5 3.5V8H18"/><path d="M9 12.5h6M9 16h4"/></svg><span>المسودات</span></button>
+<button data-tab="reels" onclick="showTab('reels')"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M10.5 9.2l4.3 2.8-4.3 2.8z"/></svg><span>الفيديو</span></button>
+<button data-tab="youtube" onclick="showTab('youtube')"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12.5" rx="3.5"/><path d="M10.3 9.6l4.6 2.6-4.6 2.6z"/></svg><span>يوتيوب</span></button>
+<button data-tab="settings" onclick="showTab('settings')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.8l1.9 1.1M17.2 15.1l1.9 1.1M4.9 16.2l1.9-1.1M17.2 8.9l1.9-1.1"/></svg><span>الإعدادات</span></button>
 </div></nav>
 
 <main class="wrap">
@@ -409,7 +419,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.4/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.5/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";
