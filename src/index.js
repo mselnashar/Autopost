@@ -20,6 +20,7 @@ import { scanAnalytics } from "./analytics.js";
 import { checkVideoPlatformsHealth } from "./video.js";
 import { handleRequest } from "./api.js";
 import { refreshYoutube } from "./youtube.js";
+import { processIgRetries } from "./queuepub.js";
 
 export default {
  /* الكرون كل ساعة يضع مهمة النشر في القائمة؛ بدون الربط يعمل مباشرة كما كان */
@@ -29,6 +30,7 @@ export default {
   /* الكرون كل ١٠ دقايق: تحديث أرقام يوتيوب فقط — لا يمس خط النشر */
   if (event.cron === "*/10 * * * *") {
    ctx.waitUntil(refreshYoutube(env).catch(e => console.log("yt refresh:", e.message)));
+   ctx.waitUntil(processIgRetries(env).catch(e => console.log("ig retry:", e.message)));
    return;
   }
 

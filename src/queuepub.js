@@ -25,7 +25,52 @@ async function ensureReceipts(DB) {
    remote_id TEXT, error TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
    PRIMARY KEY (number, platform))`
  ).run();
+ await DB.prepare(
+  `CREATE TABLE IF NOT EXISTS ig_retries (
+   number INTEGER PRIMARY KEY, media_key TEXT, media_url TEXT, description TEXT,
+   attempts INTEGER DEFAULT 0, next_at DATETIME, status TEXT DEFAULT 'pending', last_error TEXT)`
+ ).run();
  ready = true;
+}
+
+/* إعادة محاولة نشر إنستجرام لوحده: الفيديو بيفضل في R2، والكرون كل ١٠ دقايق بيعيد المحاولة
+   (٣ محاولات متباعدة: +١٠ و+٢٠ دقيقة بعد الأولى). لو نجحت بيتحدّث الإيصال، ولو فشلت الثلاثة بيوصل إشعار. */
+async function queueIgRetry(env, number, staged, description, error) {
+ await env.DB.prepare(
+  `INSERT INTO ig_retries (number, media_key, media_url, description, attempts, next_at, status, last_error)
+   VALUES (?,?,?,?,0, datetime('now','+10 minutes'), 'pending', ?)
+   ON CONFLICT(number) DO UPDATE SET media_key=excluded.media_key, media_url=excluded.media_url,
+   description=excluded.description, next_at=excluded.next_at, status='pending', last_error=excluded.last_error`
+ ).bind(number, staged.key, staged.url, description, String(error || '').slice(0, 300)).run();
+}
+
+export async function processIgRetries(env) {
+ await ensureReceipts(env.DB);
+ const due = (await env.DB.prepare(
+  `SELECT number, media_key, media_url, description, attempts FROM ig_retries
+   WHERE status='pending' AND next_at <= datetime('now') ORDER BY next_at LIMIT 3`
+ ).all()).results || [];
+
+ for (const row of due) {
+  try {
+   const id = await publishVideoToInstagram(env, row.media_url, row.description || "");
+   await env.DB.prepare("UPDATE ig_retries SET status='done', last_error=NULL WHERE number=?").bind(row.number).run();
+   await env.DB.prepare("UPDATE video_receipts SET status='ok', remote_id=?, error=NULL, updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform='instagram'").bind(String(id), row.number).run();
+   await deleteMedia(env, row.media_key).catch(() => {});
+   await notify(env, "✅ إنستجرام: نجحت إعادة المحاولة لفيديو رقم " + row.number).catch(() => {});
+  } catch (e) {
+   const msg = String(e.message || e).slice(0, 300);
+   const attempts = Number(row.attempts || 0) + 1;
+   if (attempts >= 3) {
+    await env.DB.prepare("UPDATE ig_retries SET status='exhausted', attempts=?, last_error=? WHERE number=?").bind(attempts, msg, row.number).run();
+    await env.DB.prepare("UPDATE video_receipts SET status='failed', error=?, updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform='instagram'").bind(msg, row.number).run();
+    await deleteMedia(env, row.media_key).catch(() => {});
+    await notify(env, "⚠️ إنستجرام: فشلت ٣ محاولات لفيديو رقم " + row.number + " — " + msg.slice(0, 120)).catch(() => {});
+   } else {
+    await env.DB.prepare("UPDATE ig_retries SET attempts=?, last_error=?, next_at=datetime('now','+20 minutes') WHERE number=?").bind(attempts, msg, row.number).run();
+   }
+  }
+ }
 }
 
 export function queueAuthorized(request, env) {
@@ -773,7 +818,11 @@ export async function handleQueue(request, env, url) {
    staged = await stageVideo(env, url.origin, bytes);
    return await publishVideoToInstagram(env, staged.url, description);
   });
-  if (staged) await deleteMedia(env, staged.key).catch(() => {});
+  if (staged) {
+   /* فشل → الفيديو بيفضل متخزّن لحد ما إعادة المحاولة التلقائية تخلص */
+   if (out.instagram?.status === "failed") await queueIgRetry(env, number, staged, description, out.instagram.error).catch(e => console.log("ig retry queue:", e.message));
+   else await deleteMedia(env, staged.key).catch(() => {});
+  }
  }
 
  if (want("youtube") && await platformEnabled(env, "youtube")) {

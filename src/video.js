@@ -255,7 +255,8 @@ async function publishVideoToInstagram(env, videoUrl, caption) {
  /* 2) انتظار معالجة الفيديو */
  let ready = false;
 
- for (let i = 0; i < 20 && !ready; i++) {
+ /* معالجة ريل إنستغرام ممكن تاخد دقيقتين ونص؛ المهلة القديمة (٦٠ ثانية) كانت بتفشل من غير سبب حقيقي */
+ for (let i = 0; i < 50 && !ready; i++) {
   await sleep(3000);
 
   const st = await fetch(
