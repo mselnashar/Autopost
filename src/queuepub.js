@@ -75,10 +75,7 @@ export async function processIgRetries(env) {
 
 export function queueAuthorized(request, env) {
  const h = request.headers.get("Authorization") || "";
- if (env.PUBLISH_KEY && h === "Bearer " + env.PUBLISH_KEY) return true;
- /* مفتاح تشغيل مؤقت (BOOT_KEY) — بيتشال بعد ما مفتاح النشر الحقيقي يرجع للـsandbox */
- if (env.BOOT_KEY && h === "Bearer " + env.BOOT_KEY) return true;
- return false;
+ return !!env.PUBLISH_KEY && h === "Bearer " + env.PUBLISH_KEY;
 }
 
 async function receipts(env, number) {

@@ -1267,33 +1267,10 @@ async function handleOAuth(url, env) {
  /* بلوجر يستعمل نفس عنوان العودة المسجّل ليوتيوب (لا حاجة لتغيير إعدادات جوجل) */
  const redirectUri = url.origin + "/auth/" + (provider === "blogger" ? "youtube" : provider) + "/callback";
 
- /* فحص خانات التوكنات: القناة اللي كل توكن بيشتغل عليها فعلًا */
- if (action === "whoami") {
-  const bootOk = !!env.BOOT_KEY && url.searchParams.get("k") === env.BOOT_KEY;
-  if (!bootOk) return oauthPage("مرفوض", "الرابط غير صحيح.");
-  const { ytAccessToken } = await import("./video.js");
-  const out = [];
-  for (const slot of ["", "techhouse", "science", "hadath"]) {
-   try {
-    const token = await ytAccessToken(env, slot);
-    const r = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true&access_token=" + encodeURIComponent(token));
-    const d = await r.json().catch(() => ({}));
-    const it = (d.items || [])[0];
-    out.push({ slot: slot || "main", ok: !!it, channel: it ? it.snippet.title : (d.error?.message || "?"), id: it ? it.id : "", subs: it ? it.statistics?.subscriberCount : "" });
-   } catch (e) {
-    out.push({ slot: slot || "main", ok: false, error: String(e.message || e).slice(0, 120) });
-   }
-  }
-  return new Response(JSON.stringify(out, null, 1), { headers: { "Content-Type": "application/json; charset=utf-8" } });
- }
-
  if (action === "start") {
   const adminOk = !!env.ADMIN_KEY && url.searchParams.get("key") === env.ADMIN_KEY;
   const tempOk = ["blogger", "youtube"].includes(provider) && (await tempTokenOk(env, provider + "-start", url.searchParams.get("t")));
-  /* مفتاح تشغيل مؤقت (BOOT_KEY) — للاستخدام من المتصفح السحابي فقط، بيتشال بعد ما نخلص */
-  const bootOk = !!env.BOOT_KEY && url.searchParams.get("k") === env.BOOT_KEY;
-
-  if (!adminOk && !tempOk && !bootOk) {
+  if (!adminOk && !tempOk) {
    return oauthPage("مرفوض", "الرابط غير صحيح أو انتهت صلاحيته.");
   }
 
