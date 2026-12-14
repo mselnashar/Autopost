@@ -146,6 +146,66 @@ export async function handleQueue(request, env, url) {
   }
  }
 
+ /* استعلامات صور إنجليزية لكل جملة (Gemini) — عشان الصورة تعبّر عن معنى الجملة */
+ if (url.pathname === "/api/queue/image-queries" && request.method === "POST") {
+  const body = await request.json().catch(() => ({}));
+  const sentences = Array.isArray(body.sentences) ? body.sentences.map(x => String(x)).slice(0, 20) : [];
+  if (!sentences.length) return json({ ok: false, error: "sentences مطلوبة" }, 400);
+  try {
+   const { geminiText } = await import("./gemini.js");
+   const system =
+    "You pick photo search queries for a short Arabic history video. For each sentence give ONE short English " +
+    "Wikimedia Commons search query (2-4 words) that depicts what the sentence SAYS: a concrete scene, object, " +
+    "person or place. Never an abstract concept, never a map, never a logo, never a flag.";
+   const prompt =
+    "Topic: " + String(body.topic || "") + "\nSentences:\n" +
+    sentences.map((x, i) => (i + 1) + ". " + x).join("\n") +
+    "\n\nReturn strict JSON only: {\"queries\":[\"...\"]} with exactly " + sentences.length + " items, same order.";
+   const raw = await geminiText(env, system, prompt, 900, 0.4);
+   const jsonText = (raw.match(/\\{[\\s\\S]*\\}/) || [raw])[0];
+   const parsed = JSON.parse(jsonText);
+   const queries = (parsed.queries || []).map(q => String(q).slice(0, 80));
+   if (queries.length !== sentences.length) throw Error("عدد الاستعلامات مش مطابق");
+   return json({ ok: true, queries });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 200) }, 502);
+  }
+ }
+
+ /* إعادة صياغة الجمل لقواعد النشر: أول جملة تفصيلة ملموسة بدون تمهيد + الأرقام بالحروف */
+ if (url.pathname === "/api/queue/rewrite-sentences" && request.method === "POST") {
+  const body = await request.json().catch(() => ({}));
+  const sentences = Array.isArray(body.sentences) ? body.sentences.map(x => String(x)).slice(0, 12) : [];
+  if (!sentences.length) return json({ ok: false, error: "sentences مطلوبة" }, 400);
+  try {
+   const { geminiText } = await import("./gemini.js");
+   const system =
+    "أنت محرر فيديوهات تاريخية عربية. بتعيد صياغة جمل فيديو قصير بشرطين صارمين: " +
+    "(١) الجملة الأولى تبدأ بتفصيلة ملموسة أو غريبة (رقم محسوس، مشهد، شيء غريب) بدون أي تمهيد أو تعريف أو مقدمة — " +
+    "ممنوع تبدأ بـ«في مثل هذا اليوم» أو «هل تعلم» أو «في عام» أو «يعتبر» أو «تعد». " +
+    "(٢) كل الأرقام مكتوبة بالحروف العربية. حافظ على نفس المعنى ونفس عدد الجمل ونفس الترتيب، وخلي كل جملة قصيرة (٨–١٨ كلمة).";
+   const prompt = "الموضوع: " + String(body.topic || "") + "\nالجمل:\n" +
+    sentences.map((x, i) => (i + 1) + ". " + x).join("\n") +
+    "\n\nأرجع JSON فقط: {\"sentences\":[\"...\"]} بنفس العدد والترتيب.";
+   let lastErr = "تعذرت الصياغة";
+   for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+     const raw = await geminiText(env, system, prompt, 1200, 0.5);
+     const jsonText = (raw.match(/\\{[\\s\\S]*\\}/) || [raw])[0];
+     const parsed = JSON.parse(jsonText);
+     const out = (parsed.sentences || []).map(x => String(x).trim()).filter(Boolean);
+     if (out.length === sentences.length) return json({ ok: true, sentences: out, attempts: attempt + 1 });
+     lastErr = "عدد الجمل مش مطابق (" + out.length + "/" + sentences.length + ")";
+    } catch (e) {
+     lastErr = String(e.message || e).slice(0, 160);
+    }
+   }
+   throw Error(lastErr);
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 200) }, 502);
+  }
+ }
+
  if (url.pathname === "/api/queue/health" && request.method === "GET") {
   const out = {};
   try {
