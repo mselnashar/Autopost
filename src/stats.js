@@ -28,13 +28,16 @@ async function ensureCache(DB) {
  await DB.prepare(`CREATE TABLE IF NOT EXISTS stats_cache (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER)`).run();
 }
 
-async function readCache(env, key) {
+async function readCache(env, key, valid) {
  try {
   await ensureCache(env.DB);
   const row = await env.DB.prepare("SELECT value,updated_at FROM stats_cache WHERE key=?").bind(key).first();
   if (!row) return null;
   if (Date.now() - Number(row.updated_at) > CACHE_MS) return null;
-  return JSON.parse(row.value);
+  const parsed = JSON.parse(row.value);
+  /* شكل قديم أو ناقص = نتجاهله ونعيد الحساب بدل ما نرجّع صفحة فاضية */
+  if (typeof valid === "function" && !valid(parsed)) return null;
+  return parsed;
  } catch (e) {
   return null;
  }
@@ -165,7 +168,8 @@ async function telegramRow(env) {
 }
 
 export async function channelStats(env) {
- const cached = await readCache(env, "channels");
+ const CACHE_KEY = "channels:v2";
+ const cached = await readCache(env, CACHE_KEY, v => Array.isArray(v?.channels) && v.channels.length > 0);
  if (cached) return cached;
 
  const [yt, fbAqwal, ig, tg] = await Promise.all([
@@ -199,6 +203,6 @@ export async function channelStats(env) {
  }
 
  const payload = { channels, updated: new Date().toISOString() };
- await writeCache(env, "channels", payload);
+ await writeCache(env, CACHE_KEY, payload);
  return payload;
 }

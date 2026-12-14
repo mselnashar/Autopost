@@ -92,6 +92,17 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, receipts: await receipts(env, Number(url.searchParams.get("number")) || 0) });
  }
 
+ /* فحص حقيقي لأرقام صفحة الإحصائيات: بيرجّع نفس الـJSON اللي الصفحة بتشوفه */
+ if (url.pathname === "/api/queue/stats-probe" && request.method === "GET") {
+  const { channelStats } = await import("./stats.js");
+  try {
+   const d = await channelStats(env);
+   return json({ ok: true, ...d });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 500);
+  }
+ }
+
  if (url.pathname === "/api/queue/health" && request.method === "GET") {
   const out = {};
   try {
