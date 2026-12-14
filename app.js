@@ -53,6 +53,7 @@
       b.classList.toggle("active", b.dataset.tab === name);
     });
     if (name === "youtube") loadYoutube();
+    if (name === "stats") loadStats();
     window.scrollTo({ top: 0 });
   }
 
@@ -216,6 +217,81 @@
       renderYoutube(await api("/api/yt/table"));
     } catch (error) {
       box.textContent = "تعذر تحميل الجدول: " + error.message;
+    }
+  }
+
+  /* ---------- الإحصائيات ---------- */
+
+  const PLATFORM_LABEL = { "يوتيوب": "يوتيوب", "فيسبوك": "فيسبوك", "إنستجرام": "إنستجرام" };
+
+  function statsCell(v) {
+    if (v === null || v === undefined || Number.isNaN(v)) return "غير متاح";
+    return fmtNum(v);
+  }
+
+  function renderStats(data) {
+    const box = $("statsTable");
+    if (!box) return;
+    const rows = data.rows || [];
+    if (!rows.length) {
+      box.textContent = "لا توجد أرقام بعد.";
+      return;
+    }
+    const table = document.createElement("table");
+    table.className = "tbl";
+    const cg = document.createElement("colgroup");
+    ["s-ch", "s-pf", "s-n", "s-n", "s-n"].forEach(c => {
+      const col = document.createElement("col");
+      col.className = c;
+      cg.appendChild(col);
+    });
+    table.appendChild(cg);
+
+    const thead = document.createElement("thead");
+    const head = document.createElement("tr");
+    ["القناة", "المنصة", "متابعون", "مشاهدات", "تفاعل"].forEach(h => {
+      const th = document.createElement("th");
+      th.textContent = h;
+      head.appendChild(th);
+    });
+    thead.appendChild(head);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    rows.forEach(r => {
+      const tr = document.createElement("tr");
+      if (r.platform === "يوتيوب") tr.className = "yt";
+      const c1 = document.createElement("td");
+      c1.className = "s-ch";
+      c1.textContent = r.channel || "—";
+      tr.appendChild(c1);
+      const c2 = document.createElement("td");
+      c2.className = "s-pf";
+      c2.textContent = PLATFORM_LABEL[r.platform] || r.platform || "—";
+      tr.appendChild(c2);
+      [r.followers, r.views, r.engagement].forEach(v => {
+        const td = document.createElement("td");
+        td.textContent = statsCell(v);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    box.textContent = "";
+    box.appendChild(table);
+
+    const upd = $("statsUpdated");
+    if (upd) upd.textContent = data.updated ? "آخر تحديث: " + ytWhen(data.updated) : "";
+  }
+
+  async function loadStats() {
+    const box = $("statsTable");
+    if (!box) return;
+    if (!box.querySelector("table")) box.textContent = "جارٍ التحميل…";
+    try {
+      renderStats(await api("/api/stats/channels"));
+    } catch (error) {
+      box.textContent = "تعذر تحميل الإحصائيات: " + error.message;
     }
   }
 
@@ -1601,7 +1677,7 @@
     blogCheck, blogPreview, blogGenerate, blogPublish,
     addTopics, saveBuiltin, testNotify, loadAnalytics, refreshAnalytics,
     scheduleDraft, unscheduleDraft, loadCalendar, loadPlatforms, togglePlatform,
-    loadYoutube, refreshYoutubeNow
+    loadYoutube, refreshYoutubeNow, loadStats
   });
 
   document.addEventListener("DOMContentLoaded", () => {

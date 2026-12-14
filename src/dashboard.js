@@ -60,7 +60,7 @@ body.locked #loginView{display:flex}
 #loginErr{min-height:24px;margin-top:12px;font-size:14px;color:#fecaca}
 .tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--c);border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -1px 8px rgba(0,0,0,.06)}
 .tabs .wrap{display:flex;padding:0;gap:0}
-.tabs button{flex:1 1 0;min-width:0;background:none;color:var(--m);padding:7px 1px 8px;font-size:10.5px;line-height:1.15;border-radius:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;font-weight:600;-webkit-tap-highlight-color:transparent}
+.tabs button{flex:1 1 0;min-width:0;background:none;color:var(--m);padding:7px 0 8px;font-size:9.5px;line-height:1.15;border-radius:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;font-weight:600;-webkit-tap-highlight-color:transparent}
 .tabs button svg{width:22px;height:22px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tabs button span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabs button.active{color:var(--p);font-weight:800}
@@ -123,6 +123,15 @@ html,body{overflow-x:hidden}
 .tbl td.act{width:1%;white-space:nowrap}
 .tbl td.act button{display:block;width:100%;margin:0 0 6px;min-height:34px}
 .tbl td.act button:last-child{margin-bottom:0}
+#statsTable .tbl{font-size:12px;table-layout:fixed;width:100%}
+#statsTable .tbl col.s-ch{width:34%}
+#statsTable .tbl col.s-pf{width:22%}
+#statsTable .tbl col.s-n{width:14.66%}
+#statsTable .tbl th{font-size:10px;padding:6px 2px;text-align:center;white-space:nowrap}
+#statsTable .tbl td{padding:7px 2px;text-align:center;border-bottom:1px solid var(--b);font-variant-numeric:tabular-nums;font-size:11px;white-space:nowrap}
+#statsTable .tbl td.s-ch{text-align:right;font-weight:700;font-size:11px;overflow-wrap:break-word;white-space:normal}
+#statsTable .tbl td.s-pf{text-align:right;font-size:11px;color:var(--m)}
+#statsTable .tbl tr.yt td.s-pf{color:var(--p)}
 #ytTable{overflow:visible}
 #ytTable .tbl{font-size:12px;table-layout:fixed;width:100%;line-height:1.45}
 #ytTable .tbl col.c-time{width:21%}
@@ -191,6 +200,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 <button data-tab="drafts" onclick="showTab('drafts')"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5V20.5H6z"/><path d="M13.5 3.5V8H18"/><path d="M9 12.5h6M9 16h4"/></svg><span>المسودات</span></button>
 <button data-tab="reels" onclick="showTab('reels')"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M10.5 9.2l4.3 2.8-4.3 2.8z"/></svg><span>الفيديو</span></button>
 <button data-tab="youtube" onclick="showTab('youtube')"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12.5" rx="3.5"/><path d="M10.3 9.6l4.6 2.6-4.6 2.6z"/></svg><span>يوتيوب</span></button>
+<button data-tab="stats" onclick="showTab('stats')"><svg viewBox="0 0 24 24"><path d="M4 20V9M9.5 20V4.5M15 20v-7M20.5 20V7"/></svg><span>إحصائيات</span></button>
 <button data-tab="settings" onclick="showTab('settings')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.8l1.9 1.1M17.2 15.1l1.9 1.1M4.9 16.2l1.9-1.1M17.2 8.9l1.9-1.1"/></svg><span>الإعدادات</span></button>
 </div></nav>
 
@@ -285,6 +295,15 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 <div class="card">
 <h2>جدول الفيديوهات</h2>
 <div id="ytTable">—</div>
+</div>
+</section>
+<section id="tab-stats" class="tab">
+<div class="card">
+<h2>الإحصائيات</h2>
+<p class="muted">أرقام كل قناة على كل منصة. تُحدَّث تلقائياً كل ربع ساعة.</p>
+<div id="statsTable">—</div>
+<div id="statsStatus" class="status"></div>
+<p class="muted" id="statsUpdated">—</p>
 </div>
 </section>
 <section id="tab-settings" class="tab">
@@ -419,7 +438,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.5/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.6/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";

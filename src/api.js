@@ -1,3 +1,4 @@
+import { channelStats } from "./stats.js";
 /* أقوال — بوت النشر التلقائي على صفحة فيسبوك
  * Cloudflare Worker + D1 + Gemini + Wikimedia Commons
  *
@@ -192,6 +193,15 @@ export async function handleRequest(request, env) {
     const r = await refreshYoutube(env);
     const data = await ytTable(env);
     return json({ ...data, refreshed: r });
+   } catch (e) {
+    return json({ ok: false, error: e.message }, 500);
+   }
+  }
+
+  if (url.pathname === "/api/stats/channels" && request.method === "GET") {
+   try {
+    const data = await channelStats(env);
+    return json({ ok: true, ...data });
    } catch (e) {
     return json({ ok: false, error: e.message }, 500);
    }
