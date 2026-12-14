@@ -134,7 +134,7 @@ export async function handleRequest(request, env) {
    return new Response("Not Found", { status: 404 });
   }
 
-  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health" || url.pathname === "/api/queue/stats-probe" || url.pathname === "/api/queue/image-queries" || url.pathname === "/api/queue/rewrite-sentences" || url.pathname === "/api/queue/tts" || url.pathname === "/api/queue/blog-test" || url.pathname === "/api/queue/blog-dry" || url.pathname === "/api/queue/blog-get" || url.pathname === "/api/queue/blog-title" || url.pathname === "/api/queue/blog-list" || url.pathname === "/api/queue/yt-channel" || url.pathname === "/api/queue/blog-labels" || url.pathname === "/api/queue/blog-publish" || url.pathname === "/api/queue/blog-rewrite" || url.pathname === "/api/queue/blog-reimage" || url.pathname === "/api/queue/blog-setimage" || url.pathname === "/api/queue/card-test" || url.pathname === "/api/queue/post-fix" || url.pathname === "/api/queue/ig-debug" || url.pathname === "/api/queue/ig-share" || url.pathname === "/api/queue/fb-debug" || url.pathname === "/api/queue/notify-test" || url.pathname === "/api/queue/notify-info" || url.pathname === "/api/queue/blog-pages" || url.pathname === "/api/queue/blog-page" || url.pathname === "/api/queue/fb-about" || url.pathname === "/api/queue/channel-test" || url.pathname === "/api/queue/fb-link" || url.pathname === "/api/queue/channel-send" || url.pathname === "/api/queue/publish-draft" || url.pathname === "/api/queue/selftest" || url.pathname === "/api/queue/blog-fixembed" || url.pathname === "/api/queue/blog-settings" || url.pathname === "/api/queue/blog-meta" || url.pathname === "/api/queue/blog-meta-debug" || url.pathname === "/api/queue/gen-test") && queueAuthorized(request, env)) {
+  if ((url.pathname === "/api/queue/publish" || url.pathname === "/api/queue/receipts" || url.pathname === "/api/queue/health" || url.pathname === "/api/queue/stats-probe" || url.pathname === "/api/queue/image-queries" || url.pathname === "/api/queue/yt-upload" || url.pathname === "/api/queue/rewrite-sentences" || url.pathname === "/api/queue/tts" || url.pathname === "/api/queue/blog-test" || url.pathname === "/api/queue/blog-dry" || url.pathname === "/api/queue/blog-get" || url.pathname === "/api/queue/blog-title" || url.pathname === "/api/queue/blog-list" || url.pathname === "/api/queue/yt-channel" || url.pathname === "/api/queue/blog-labels" || url.pathname === "/api/queue/blog-publish" || url.pathname === "/api/queue/blog-rewrite" || url.pathname === "/api/queue/blog-reimage" || url.pathname === "/api/queue/blog-setimage" || url.pathname === "/api/queue/card-test" || url.pathname === "/api/queue/post-fix" || url.pathname === "/api/queue/ig-debug" || url.pathname === "/api/queue/ig-share" || url.pathname === "/api/queue/fb-debug" || url.pathname === "/api/queue/notify-test" || url.pathname === "/api/queue/notify-info" || url.pathname === "/api/queue/blog-pages" || url.pathname === "/api/queue/blog-page" || url.pathname === "/api/queue/fb-about" || url.pathname === "/api/queue/channel-test" || url.pathname === "/api/queue/fb-link" || url.pathname === "/api/queue/channel-send" || url.pathname === "/api/queue/publish-draft" || url.pathname === "/api/queue/selftest" || url.pathname === "/api/queue/blog-fixembed" || url.pathname === "/api/queue/blog-settings" || url.pathname === "/api/queue/blog-meta" || url.pathname === "/api/queue/blog-meta-debug" || url.pathname === "/api/queue/gen-test") && queueAuthorized(request, env)) {
    try {
     return await handleQueue(request, env, url);
    } catch (e) {
@@ -1206,13 +1206,34 @@ export async function handleRequest(request, env) {
 /* ---------- ربط يوتيوب وتيك توك (OAuth) ---------- */
 
 /* توقيع الحالة بمفتاح الإدارة حتى لا يُزوَّر رابط العودة */
-async function oauthState(env, provider) {
+async function oauthState(env, provider, slot = "") {
  const enc = new TextEncoder();
  const k = await crypto.subtle.importKey(
   "raw", enc.encode(env.ADMIN_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
  );
- const sig = await crypto.subtle.sign("HMAC", k, enc.encode(provider));
- return btoa(String.fromCharCode(...new Uint8Array(sig)));
+ const sig = await crypto.subtle.sign("HMAC", k, enc.encode(provider + ":" + slot));
+ /* الخانة متشالة جوه الحالة نفسها عشان ترجع مع الـcallback من غير ما نلمس redirect_uri */
+ return btoa(slot) + "." + btoa(String.fromCharCode(...new Uint8Array(sig)));
+}
+
+/* نفك الخانة من الحالة ونتأكد إن التوقيع صح */
+async function oauthSlotFromState(env, provider, st) {
+ const [slotB64, sig] = String(st || "").split(".");
+ if (sig === undefined) return null;
+ let slot = "";
+ try { slot = tokenSlot(atob(slotB64)); } catch (e) { return null; }
+ const expected = await oauthState(env, provider, slot);
+ return expected === st ? slot : null;
+}
+
+/* خانة التوكن لكل قناة: "" = أقوال (الخانة الأصلية)، أو science / techhouse / … */
+function tokenSlot(raw) {
+ const slot = String(raw || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24);
+ return slot === "main" ? "" : slot;
+}
+
+function slotSetting(slot) {
+ return slot ? "yt_refresh_token_" + slot : "yt_refresh_token";
 }
 
 /* رمز مؤقت موقّع بمفتاح النشر: exp.hmac */
@@ -1254,7 +1275,8 @@ async function handleOAuth(url, env) {
    return oauthPage("مرفوض", "الرابط غير صحيح أو انتهت صلاحيته.");
   }
 
-  const state = await oauthState(env, provider);
+  const slot = tokenSlot(url.searchParams.get("slot"));
+  const state = await oauthState(env, provider, slot);
 
   if (provider === "blogger") {
    if (!blogConfigured(env)) return oauthPage("غير مضبوط", "عميل جوجل غير مضبوط.");
@@ -1342,7 +1364,8 @@ async function handleOAuth(url, env) {
    }
   }
 
-  if (st !== (await oauthState(env, provider))) {
+  const slot = await oauthSlotFromState(env, provider, st);
+  if (slot === null) {
    return oauthPage("مرفوض", "حالة OAuth غير صحيحة.");
   }
 
@@ -1371,9 +1394,19 @@ async function handleOAuth(url, env) {
      throw Error(d.error_description || d.error || "لم يصل توكن التحديث");
     }
 
-    await setSetting(env, "yt_refresh_token", d.refresh_token);
+    await setSetting(env, slotSetting(slot), d.refresh_token);
 
-    return oauthPage("تم ربط يوتيوب ✅", "ارجع للوحة التحكم وفعّل منصة يوتيوب.");
+    /* نتأكد القناة اللي اتقرصت فعلًا: نسجّل اسمها عشان ما نغلطش في القناة */
+    let who = "";
+    try {
+     const ch = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&access_token=" + encodeURIComponent(d.access_token || ""));
+     const cd = await ch.json();
+     who = (cd.items || [])[0]?.snippet?.title || "";
+     if (who) await setSetting(env, slotSetting(slot) + "_name", who);
+    } catch (e) {}
+
+    return oauthPage("تم ربط يوتيوب ✅",
+     (who ? "القناة: " + who + "<br>" : "") + "الخانة: " + (slot || "الأساسية") + "<br>ارجع للوحة التحكم.");
    }
 
    const r = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {

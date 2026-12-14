@@ -146,6 +146,38 @@ export async function handleQueue(request, env, url) {
   }
  }
 
+ /* رفع فيديو لقناة محددة (خانة توكن): x-slot, x-title, x-description, الجسم = mp4 */
+ if (url.pathname === "/api/queue/yt-upload" && request.method === "POST") {
+  const slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  let title = "", description = "";
+  try { title = decodeURIComponent(request.headers.get("x-title") || ""); } catch (e) {}
+  try { description = decodeURIComponent(request.headers.get("x-description") || ""); } catch (e) {}
+  const bytes = await request.arrayBuffer();
+  if (!bytes.byteLength) return json({ ok: false, error: "ملف فاضي" }, 400);
+  if (!title) return json({ ok: false, error: "x-title مطلوب" }, 400);
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const meta = {
+    snippet: { title: title.slice(0, 100), description: description.slice(0, 4900), categoryId: "27", defaultLanguage: "ar" },
+    status: { privacyStatus: "public", selfDeclaredMadeForKids: false }
+   };
+   const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": String(bytes.byteLength) },
+    body: JSON.stringify(meta)
+   });
+   if (!init.ok) return json({ ok: false, error: "init " + init.status + ": " + (await init.text()).slice(0, 200) }, 502);
+   const uploadUrl = init.headers.get("location");
+   const up = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": "video/mp4", "Content-Length": String(bytes.byteLength) }, body: bytes });
+   const ud = await up.json().catch(() => ({}));
+   if (!up.ok || !ud.id) return json({ ok: false, error: "upload " + up.status + ": " + JSON.stringify(ud).slice(0, 300) }, 502);
+   return json({ ok: true, slot: slot || "main", video_id: ud.id, url: "https://youtu.be/" + ud.id, title });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* استعلامات صور إنجليزية لكل جملة (Gemini) — عشان الصورة تعبّر عن معنى الجملة */
  if (url.pathname === "/api/queue/image-queries" && request.method === "POST") {
   const body = await request.json().catch(() => ({}));

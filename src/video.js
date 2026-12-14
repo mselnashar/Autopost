@@ -44,10 +44,11 @@ async function setSetting(env, key, value) {
 
 const ytConfigured = env => !!(env.YT_CLIENT_ID && env.YT_CLIENT_SECRET);
 
-async function ytAccessToken(env) {
- const refresh = await getSetting(env, "yt_refresh_token");
+async function ytAccessToken(env, slot = "") {
+ /* خانة القناة: "" = أقوال، أو science / techhouse / … */
+ const refresh = await getSetting(env, slot ? "yt_refresh_token_" + slot : "yt_refresh_token");
 
- if (!refresh) throw Error("يوتيوب غير مربوط — اربطه من لوحة التحكم أولاً");
+ if (!refresh) throw Error("يوتيوب غير مربوط" + (slot ? " (خانة " + slot + ")" : "") + " — اربطه من لوحة التحكم أولاً");
 
  const r = await fetch("https://oauth2.googleapis.com/token", {
   method: "POST",
