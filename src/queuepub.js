@@ -73,6 +73,14 @@ export async function processIgRetries(env) {
  }
 }
 
+function parseJsonLoose(raw) {
+ let t = String(raw || "").trim();
+ t = t.replace(/^```[a-zA-Z]*\s*/, "").replace(/```\s*$/, "").trim();
+ const i = t.indexOf("{"), j = t.lastIndexOf("}");
+ if (i >= 0 && j > i) t = t.slice(i, j + 1);
+ return JSON.parse(t);
+}
+
 export function queueAuthorized(request, env) {
  const h = request.headers.get("Authorization") || "";
  return !!env.PUBLISH_KEY && h === "Bearer " + env.PUBLISH_KEY;
@@ -194,8 +202,7 @@ export async function handleQueue(request, env, url) {
     sentences.map((x, i) => (i + 1) + ". " + x).join("\n") +
     "\n\nReturn strict JSON only: {\"queries\":[\"...\"]} with exactly " + sentences.length + " items, same order.";
    const raw = await geminiText(env, system, prompt, 900, 0.4);
-   const jsonText = (raw.match(/\\{[\\s\\S]*\\}/) || [raw])[0];
-   const parsed = JSON.parse(jsonText);
+   const parsed = parseJsonLoose(raw);
    const queries = (parsed.queries || []).map(q => String(q).slice(0, 80));
    if (queries.length !== sentences.length) throw Error("عدد الاستعلامات مش مطابق");
    return json({ ok: true, queries });
@@ -223,8 +230,7 @@ export async function handleQueue(request, env, url) {
    for (let attempt = 0; attempt < 3; attempt++) {
     try {
      const raw = await geminiText(env, system, prompt, 1200, 0.5);
-     const jsonText = (raw.match(/\\{[\\s\\S]*\\}/) || [raw])[0];
-     const parsed = JSON.parse(jsonText);
+     const parsed = parseJsonLoose(raw);
      const out = (parsed.sentences || []).map(x => String(x).trim()).filter(Boolean);
      if (out.length === sentences.length) return json({ ok: true, sentences: out, attempts: attempt + 1 });
      lastErr = "عدد الجمل مش مطابق (" + out.length + "/" + sentences.length + ")";
