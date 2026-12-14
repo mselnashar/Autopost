@@ -124,13 +124,14 @@ html,body{overflow-x:hidden}
 .tbl td.act button{display:block;width:100%;margin:0 0 6px;min-height:34px}
 .tbl td.act button:last-child{margin-bottom:0}
 #statsTable .tbl{font-size:12px;table-layout:fixed;width:100%}
-#statsTable .tbl col.s-ch{width:34%}
-#statsTable .tbl col.s-pf{width:22%}
-#statsTable .tbl col.s-n{width:14.66%}
-#statsTable .tbl th{font-size:10px;padding:6px 2px;text-align:center;white-space:nowrap}
-#statsTable .tbl td{padding:7px 2px;text-align:center;border-bottom:1px solid var(--b);font-variant-numeric:tabular-nums;font-size:11px;white-space:nowrap}
-#statsTable .tbl td.s-ch{text-align:right;font-weight:700;font-size:11px;overflow-wrap:break-word;white-space:normal}
-#statsTable .tbl td.s-pf{text-align:right;font-size:11px;color:var(--m)}
+#statsTable .tbl col.s-pf{width:28%}
+#statsTable .tbl col.s-n{width:24%}
+#statsTable .tbl th{font-size:10.5px;padding:7px 2px;text-align:center;white-space:nowrap}
+#statsTable .tbl td{padding:7px 2px;text-align:center;border-bottom:1px solid var(--b);font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap;font-weight:600}
+#statsTable .tbl td.s-pf{text-align:right;font-size:11.5px;color:var(--t);font-weight:700}
+#statsTable .tbl td.na{color:var(--m);font-weight:400;font-size:10.5px}
+#statsTable .tbl tr.grp td{background:var(--s);color:var(--p);font-weight:800;font-size:12px;text-align:right;padding:6px 8px;border-bottom:1px solid var(--b)}
+#statsNotes{font-size:11px;color:var(--m);line-height:1.7;margin:8px 0 0;white-space:pre-line}
 #statsTable .tbl tr.yt td.s-pf{color:var(--p)}
 #ytTable{overflow:visible}
 #ytTable .tbl{font-size:12px;table-layout:fixed;width:100%;line-height:1.45}
@@ -300,8 +301,9 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 <section id="tab-stats" class="tab">
 <div class="card">
 <h2>الإحصائيات</h2>
-<p class="muted">أرقام كل قناة على كل منصة. تُحدَّث تلقائياً كل ربع ساعة.</p>
+<p class="muted">أرقام كل قناة على المنصات المربوطة. تُحدَّث تلقائياً كل ربع ساعة.</p>
 <div id="statsTable">—</div>
+<p id="statsNotes"></p>
 <div id="statsStatus" class="status"></div>
 <p class="muted" id="statsUpdated">—</p>
 </div>
@@ -438,7 +440,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.6/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.7/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";

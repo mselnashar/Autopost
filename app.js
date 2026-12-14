@@ -229,18 +229,24 @@
     return fmtNum(v);
   }
 
+  function fullNum(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return null;
+    return Number(v).toLocaleString("en-US");
+  }
+
   function renderStats(data) {
     const box = $("statsTable");
     if (!box) return;
-    const rows = data.rows || [];
-    if (!rows.length) {
+    const channels = data.channels || [];
+    if (!channels.length) {
       box.textContent = "لا توجد أرقام بعد.";
       return;
     }
+
     const table = document.createElement("table");
     table.className = "tbl";
     const cg = document.createElement("colgroup");
-    ["s-ch", "s-pf", "s-n", "s-n", "s-n"].forEach(c => {
+    ["s-pf", "s-n", "s-n", "s-n"].forEach(c => {
       const col = document.createElement("col");
       col.className = c;
       cg.appendChild(col);
@@ -249,7 +255,7 @@
 
     const thead = document.createElement("thead");
     const head = document.createElement("tr");
-    ["القناة", "المنصة", "متابعون", "مشاهدات", "تفاعل"].forEach(h => {
+    ["المنصة", "متابعون", "مشاهدات", "تفاعل"].forEach(h => {
       const th = document.createElement("th");
       th.textContent = h;
       head.appendChild(th);
@@ -258,27 +264,39 @@
     table.appendChild(thead);
 
     const tbody = document.createElement("tbody");
-    rows.forEach(r => {
-      const tr = document.createElement("tr");
-      if (r.platform === "يوتيوب") tr.className = "yt";
-      const c1 = document.createElement("td");
-      c1.className = "s-ch";
-      c1.textContent = r.channel || "—";
-      tr.appendChild(c1);
-      const c2 = document.createElement("td");
-      c2.className = "s-pf";
-      c2.textContent = PLATFORM_LABEL[r.platform] || r.platform || "—";
-      tr.appendChild(c2);
-      [r.followers, r.views, r.engagement].forEach(v => {
-        const td = document.createElement("td");
-        td.textContent = statsCell(v);
-        tr.appendChild(td);
+    const notes = [];
+    channels.forEach(ch => {
+      const grp = document.createElement("tr");
+      grp.className = "grp";
+      const g = document.createElement("td");
+      g.colSpan = 4;
+      g.textContent = ch.name;
+      grp.appendChild(g);
+      tbody.appendChild(grp);
+
+      (ch.platforms || []).forEach(pf => {
+        const tr = document.createElement("tr");
+        const c0 = document.createElement("td");
+        c0.className = "s-pf";
+        c0.textContent = pf.platform;
+        tr.appendChild(c0);
+        [pf.followers, pf.views, pf.engagement].forEach(v => {
+          const td = document.createElement("td");
+          const shown = fullNum(v);
+          td.textContent = shown === null ? "غير متاح" : shown;
+          if (shown === null) td.className = "na";
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+        if (pf.note && !notes.includes(pf.platform + ": " + pf.note)) notes.push(pf.platform + ": " + pf.note);
       });
-      tbody.appendChild(tr);
     });
     table.appendChild(tbody);
     box.textContent = "";
     box.appendChild(table);
+
+    const noteBox = $("statsNotes");
+    if (noteBox) noteBox.textContent = notes.length ? notes.join("\n") : "";
 
     const upd = $("statsUpdated");
     if (upd) upd.textContent = data.updated ? "آخر تحديث: " + ytWhen(data.updated) : "";
