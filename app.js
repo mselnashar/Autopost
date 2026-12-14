@@ -52,7 +52,176 @@
     document.querySelectorAll(".tabs button").forEach(b => {
       b.classList.toggle("active", b.dataset.tab === name);
     });
+    if (name === "youtube") loadYoutube();
     window.scrollTo({ top: 0 });
+  }
+
+  /* ---------- يوتيوب ---------- */
+
+  const YT_STATUS = { scheduled: "مجدول", published: "اتنشر", late: "متأخر" };
+
+  function ytWhen(value) {
+    const d = new Date(value);
+    if (isNaN(d)) return "—";
+    const p = n => String(n).padStart(2, "0");
+    const cairo = new Date(d.getTime() + 2 * 3600 * 1000);
+    const now = new Date(Date.now() + 2 * 3600 * 1000);
+    const sameDay = cairo.getUTCFullYear() === now.getUTCFullYear() && cairo.getUTCMonth() === now.getUTCMonth() && cairo.getUTCDate() === now.getUTCDate();
+    const h = cairo.getUTCHours(), mi = cairo.getUTCMinutes();
+    const label = (h === 0 ? "12" : h > 12 ? String(h - 12) : String(h)) + ":" + p(mi) + (h < 12 ? " ص" : " م");
+    if (sameDay) return "اليوم " + label;
+    return p(cairo.getUTCDate()) + "/" + p(cairo.getUTCMonth() + 1) + " " + label;
+  }
+
+  function ytTime(value) {
+    const d = new Date(value);
+    if (isNaN(d)) return "—";
+    const c = new Date(d.getTime() + 2 * 3600 * 1000);
+    const p = n => String(n).padStart(2, "0");
+    const h = c.getUTCHours(), mi = c.getUTCMinutes();
+    return (h === 0 ? "12" : h > 12 ? String(h - 12) : String(h)) + ":" + p(mi) + (h < 12 ? " ص" : " م");
+  }
+
+  function ytDayKey(value) {
+    const d = new Date(value);
+    if (isNaN(d)) return "";
+    const c = new Date(d.getTime() + 2 * 3600 * 1000);
+    return c.getUTCFullYear() + "-" + c.getUTCMonth() + "-" + c.getUTCDate();
+  }
+
+  function ytDayLabel(value) {
+    const d = new Date(value);
+    if (isNaN(d)) return "";
+    const c = new Date(d.getTime() + 2 * 3600 * 1000);
+    const now = new Date(Date.now() + 2 * 3600 * 1000);
+    const p = n => String(n).padStart(2, "0");
+    const day = c.getUTCDate() + "/" + p(c.getUTCMonth() + 1);
+    const diff = Math.round((Date.UTC(c.getUTCFullYear(), c.getUTCMonth(), c.getUTCDate()) - Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) / 86400000);
+    if (diff === 0) return "اليوم — " + day;
+    if (diff === 1) return "بكرة — " + day;
+    if (diff === -1) return "أمس — " + day;
+    const names = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+    return names[c.getUTCDay()] + " — " + day;
+  }
+
+  function renderYoutube(data) {
+    const box = $("ytTable");
+    if (!box) return;
+    const rows = data.rows || [];
+
+    $("ytVideos").textContent = fmtNum(data.totals?.videos || 0);
+    $("ytViews").textContent = fmtNum(data.totals?.views || 0);
+    $("ytLikes").textContent = fmtNum(data.totals?.likes || 0);
+    $("ytComments").textContent = fmtNum(data.totals?.comments || 0);
+
+    const upd = $("ytUpdated");
+    if (upd) upd.textContent = data.lastRefresh ? "آخر تحديث للأرقام: " + ytWhen(data.lastRefresh) : "الأرقام لم تُحدَّث بعد — اضغط تحديث.";
+
+    if (!rows.length) {
+      box.textContent = "لا توجد فيديوهات في النافذة الحالية.";
+      return;
+    }
+
+    const table = document.createElement("table");
+    table.className = "tbl";
+    const cg = document.createElement("colgroup");
+    [18, 32, 11, 12, 9, 9, 9].forEach(w => {
+      const col = document.createElement("col");
+      col.style.width = w + "%";
+      cg.appendChild(col);
+    });
+    table.appendChild(cg);
+
+    const thead = document.createElement("thead");
+    const head = document.createElement("tr");
+    ["القناة", "العنوان", "الموعد", "الحالة", "مشاهدات", "لايكات", "تعليقات"].forEach(h => {
+      const th = document.createElement("th");
+      th.textContent = h;
+      head.appendChild(th);
+    });
+    thead.appendChild(head);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    let lastDay = "";
+    rows.forEach(r => {
+      const dayKey = ytDayKey(r.slotAt);
+      if (dayKey && dayKey !== lastDay) {
+        lastDay = dayKey;
+        const dayRow = document.createElement("tr");
+        dayRow.className = "day";
+        const dayCell = document.createElement("td");
+        dayCell.colSpan = 7;
+        dayCell.textContent = ytDayLabel(r.slotAt);
+        dayRow.appendChild(dayCell);
+        tbody.appendChild(dayRow);
+      }
+      const tr = document.createElement("tr");
+
+      const c1 = document.createElement("td");
+      c1.className = "nw";
+      c1.textContent = r.channelName;
+      tr.appendChild(c1);
+
+      const c2 = document.createElement("td");
+      if (r.videoId) {
+        const a = document.createElement("a");
+        a.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(r.videoId);
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = r.title || r.videoId;
+        c2.appendChild(a);
+      } else {
+        c2.textContent = r.title || "—";
+      }
+      tr.appendChild(c2);
+
+      const c3 = document.createElement("td");
+      c3.className = "dt";
+      c3.textContent = ytTime(r.slotAt);
+      tr.appendChild(c3);
+
+      const c4 = document.createElement("td");
+      c4.className = "nw";
+      c4.textContent = YT_STATUS[r.status] || r.status;
+      if (r.status === "published") c4.classList.add("st-success");
+      if (r.status === "late") c4.classList.add("st-failed");
+      tr.appendChild(c4);
+
+      [r.views, r.likes, r.comments].forEach(v => {
+        const td = document.createElement("td");
+        td.className = "num";
+        td.textContent = v === null || v === undefined ? "—" : fmtNum(v);
+        tr.appendChild(td);
+      });
+
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+
+    box.textContent = "";
+    box.appendChild(table);
+  }
+
+  async function loadYoutube() {
+    const box = $("ytTable");
+    if (!box) return;
+    if (!box.querySelector("table")) box.textContent = "جارٍ التحميل…";
+    try {
+      renderYoutube(await api("/api/yt/table"));
+    } catch (error) {
+      box.textContent = "تعذر تحميل الجدول: " + error.message;
+    }
+  }
+
+  async function refreshYoutubeNow() {
+    showStatus("ytStatus", "جارٍ التحديث من يوتيوب…");
+    try {
+      renderYoutube(await api("/api/yt/refresh", "POST"));
+      showStatus("ytStatus", "تم التحديث", "ok");
+    } catch (error) {
+      showStatus("ytStatus", error.message, "err");
+    }
   }
 
   function hourLabel(h) {
@@ -1426,7 +1595,8 @@
     reelPick, reelPublish, reelPublishAll, reelCheck, addFallback,
     blogCheck, blogPreview, blogGenerate, blogPublish,
     addTopics, saveBuiltin, testNotify, loadAnalytics, refreshAnalytics,
-    scheduleDraft, unscheduleDraft, loadCalendar, loadPlatforms, togglePlatform
+    scheduleDraft, unscheduleDraft, loadCalendar, loadPlatforms, togglePlatform,
+    loadYoutube, refreshYoutubeNow
   });
 
   document.addEventListener("DOMContentLoaded", () => {

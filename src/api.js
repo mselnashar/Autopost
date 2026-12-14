@@ -33,6 +33,7 @@ import { handleQueue, queueAuthorized } from "./queuepub.js";
 import { html } from "./dashboard.js";
 import { I512_B64, I192_B64, I180_B64, LOGIN_B64 } from "./icons.js";
 import { TERMS_HTML, PRIVACY_HTML } from "./legal.js";
+import { refreshYoutube, ytTable } from "./youtube.js";
 
 const ICON_ROUTES = {
  "/icon-192.png": I192_B64,
@@ -171,6 +172,26 @@ export async function handleRequest(request, env) {
     }
 
     return json({ ok: true, page: d.name, id: d.id, wikiContact: Boolean(env.WIKI_CONTACT) });
+   } catch (e) {
+    return json({ ok: false, error: e.message }, 500);
+   }
+  }
+
+  /* ---------- قسم يوتيوب: جدول النشر والأرقام ---------- */
+  if (url.pathname === "/api/yt/table" && request.method === "GET") {
+   try {
+    const data = await ytTable(env);
+    return json(data);
+   } catch (e) {
+    return json({ ok: false, error: e.message }, 500);
+   }
+  }
+
+  if (url.pathname === "/api/yt/refresh" && request.method === "POST") {
+   try {
+    const r = await refreshYoutube(env);
+    const data = await ytTable(env);
+    return json({ ...data, refreshed: r });
    } catch (e) {
     return json({ ok: false, error: e.message }, 500);
    }

@@ -120,6 +120,14 @@ html,body{overflow-x:hidden}
 .tbl td.act{width:1%;white-space:nowrap}
 .tbl td.act button{display:block;width:100%;margin:0 0 6px;min-height:34px}
 .tbl td.act button:last-child{margin-bottom:0}
+#ytTable{overflow-x:auto;-webkit-overflow-scrolling:touch}
+#ytTable .tbl{font-size:12.5px;table-layout:fixed;min-width:560px;line-height:1.5}
+#ytTable .tbl a{word-break:break-word}
+#ytTable .tbl th{font-size:11px;padding:6px 3px}
+#ytTable .tbl td{overflow-wrap:break-word}
+#ytTable .tbl th,#ytTable .tbl td{padding:7px 6px}
+#ytTable .tbl td.num{width:1%;white-space:nowrap;text-align:center}
+#ytTable .tbl tr.day td{background:var(--s);color:var(--p);font-weight:700;font-size:12.5px}
 .pubgrid{display:grid;gap:10px;margin-top:16px}
 .pubgrid button{min-height:52px;font-size:16px;font-weight:700}
 .kv td:first-child{color:var(--m);white-space:nowrap;width:1%}
@@ -172,6 +180,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 <button data-tab="scheduled" onclick="showTab('scheduled')">المجدولة</button>
 <button data-tab="drafts" onclick="showTab('drafts')">المسودات</button>
 <button data-tab="reels" onclick="showTab('reels')">الفيديو</button>
+<button data-tab="youtube" onclick="showTab('youtube')">يوتيوب</button>
 <button data-tab="settings" onclick="showTab('settings')">الإعدادات</button>
 </div></nav>
 
@@ -247,6 +256,27 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </section>
 
+
+<section id="tab-youtube" class="tab">
+<div class="card">
+<h2>يوتيوب</h2>
+<p class="muted">آخر ٣ أيام والـ٣ أيام الجاية على كل القنوات. الأرقام تُقرأ من يوتيوب وتتحدث تلقائياً كل ١٠ دقائق.</p>
+<div class="stats">
+<div class="stat"><strong id="ytVideos">—</strong>فيديو منشور</div>
+<div class="stat"><strong id="ytViews">—</strong>مشاهدات</div>
+<div class="stat"><strong id="ytLikes">—</strong>لايكات</div>
+<div class="stat"><strong id="ytComments">—</strong>تعليقات</div>
+</div>
+<button class="secondary block" style="margin-top:12px" onclick="refreshYoutubeNow()">تحديث الأرقام الآن</button>
+<div id="ytStatus" class="status"></div>
+<p class="muted" id="ytUpdated">—</p>
+</div>
+
+<div class="card">
+<h2>جدول الفيديوهات</h2>
+<div id="ytTable">—</div>
+</div>
+</section>
 <section id="tab-settings" class="tab">
 <div class="card">
 <h2>مواعيد النشر التلقائي</h2>
@@ -379,7 +409,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.3/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.4/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";

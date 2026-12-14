@@ -19,11 +19,18 @@ import { runAutomaticPost, runDueScheduledPosts, topUpTopicsIfNeeded } from "./a
 import { scanAnalytics } from "./analytics.js";
 import { checkVideoPlatformsHealth } from "./video.js";
 import { handleRequest } from "./api.js";
+import { refreshYoutube } from "./youtube.js";
 
 export default {
  /* الكرون كل ساعة يضع مهمة النشر في القائمة؛ بدون الربط يعمل مباشرة كما كان */
  async scheduled(event, env, ctx) {
   applyWikiUA(env);
+
+  /* الكرون كل ١٠ دقايق: تحديث أرقام يوتيوب فقط — لا يمس خط النشر */
+  if (event.cron === "*/10 * * * *") {
+   ctx.waitUntil(refreshYoutube(env).catch(e => console.log("yt refresh:", e.message)));
+   return;
+  }
 
   if (env.PUBLISH_QUEUE) {
    ctx.waitUntil(env.PUBLISH_QUEUE.sendBatch([

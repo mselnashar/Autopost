@@ -19,7 +19,7 @@
   ],
   "rules": [{ "type": "Data", "globs": ["**/*.ttf", "**/*.png"], "fallthrough": true }],
   "triggers": {
-    "crons": ["0 * * * *"]
+    "crons": ["0 * * * *", "*/10 * * * *"]
   },
   "queues": {
     "producers": [
