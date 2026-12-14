@@ -487,13 +487,37 @@ async function publishStoredPost(env, id, fromStatus = "draft") {
 async function runDueScheduledPosts(env, now = new Date()) {
  await ensureAutoSchema(env.DB);
 
+ /* قاعدة محمد: مفيش بوست من غير فيديو بنفس المحتوى جاهز ومتحقق.
+    أي بوست مالوش فيديو متحقق بيتأجل للسلوت اللي بعده بدل ما ينشر. */
+ await env.DB.prepare(
+  `CREATE TABLE IF NOT EXISTS post_videos (
+   post_id INTEGER PRIMARY KEY, video_id TEXT, status TEXT DEFAULT 'pending',
+   file TEXT, checked_at TEXT, defer_count INTEGER DEFAULT 0)`
+ ).run();
+
  const due = (await env.DB.prepare(
-  "SELECT id FROM posts WHERE status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ? ORDER BY scheduled_at LIMIT 3"
+  "SELECT p.id, p.scheduled_at, v.status AS vstatus, v.video_id, COALESCE(v.defer_count,0) AS defers " +
+  "FROM posts p LEFT JOIN post_videos v ON v.post_id = p.id " +
+  "WHERE p.status='scheduled' AND p.scheduled_at IS NOT NULL AND p.scheduled_at <= ? ORDER BY p.scheduled_at LIMIT 3"
  ).bind(now.toISOString()).all()).results || [];
 
  let published = 0;
 
  for (const row of due) {
+  if (row.vstatus !== "verified" || !row.video_id) {
+   const next = nextSlotAfter(now);
+   await env.DB.prepare("UPDATE posts SET scheduled_at=? WHERE id=? AND status='scheduled'")
+    .bind(next.toISOString(), row.id).run();
+   await env.DB.prepare(
+    "INSERT INTO post_videos (post_id, status, defer_count) VALUES (?, 'pending', 1) " +
+    "ON CONFLICT(post_id) DO UPDATE SET defer_count = COALESCE(defer_count,0) + 1"
+   ).bind(row.id).run();
+   if (Number(row.defers) === 0) {
+    await notify(env, "⏸️ بوست مجدول اتأجل: مفيش فيديو بنفس المحتوى متحقق بعد\nرقم المنشور: " + row.id +
+     "\nالموعد الجديد: " + next.toISOString()).catch(() => {});
+   }
+   continue;
+  }
   try {
    await publishStoredPost(env, row.id, "scheduled");
    published++;
@@ -512,6 +536,20 @@ async function runDueScheduledPosts(env, now = new Date()) {
  }
 
  return published;
+}
+
+/* أقرب سلوت جدولة بعد اللحظة الحالية: ٠٨:٠٠ أو ١٥:٠٠ UTC */
+function nextSlotAfter(now) {
+ const d = new Date(now.getTime());
+ for (let i = 0; i < 3; i++) {
+  const day = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  for (const h of [8, 15]) {
+   const cand = new Date(day.getTime() + h * 3600 * 1000);
+   if (cand.getTime() > now.getTime() + 60 * 1000) return cand;
+  }
+  d.setUTCDate(d.getUTCDate() + 1);
+ }
+ return new Date(now.getTime() + 12 * 3600 * 1000);
 }
 
 /* ---------- توسيع قائمة المواضيع تلقائياً ---------- */

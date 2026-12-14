@@ -92,6 +92,49 @@ export async function handleQueue(request, env, url) {
   return json({ ok: true, receipts: await receipts(env, Number(url.searchParams.get("number")) || 0) });
  }
 
+ /* تعليق صوتي عربي بجملة واحدة عبر Gemini TTS — بيرجّع WAV جاهز (بيستخدم سر GEMINI_API_KEY الموجود) */
+ if (url.pathname === "/api/queue/tts" && request.method === "POST") {
+  const body = await request.json().catch(() => ({}));
+  const text = String(body.text || "").trim();
+  const voice = String(body.voice || "Charon");
+  if (!text || text.length > 600) return json({ ok: false, error: "text مطلوب (٦٠٠ حرف كحد أقصى)" }, 400);
+  if (!env.GEMINI_API_KEY) return json({ ok: false, error: "GEMINI_API_KEY غير مضبوط" }, 500);
+
+  const models = ["gemini-2.5-flash-preview-tts", "gemini-2.0-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+  let lastErr = "تعذر التوليد";
+  for (const model of models) {
+   try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`, {
+     method: "POST", headers: { "Content-Type": "application/json" },
+     body: JSON.stringify({
+      contents: [{ parts: [{ text }] }],
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }
+     })
+    });
+    const d = await r.json();
+    if (!r.ok) { lastErr = d?.error?.message || ("HTTP " + r.status); continue; }
+    const inline = d?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData;
+    if (!inline?.data) { lastErr = "مفيش صوت في الرد"; continue; }
+    const rate = Number((/rate=(\d+)/.exec(inline.mimeType || "") || [])[1] || 24000);
+    const pcm = Uint8Array.from(atob(inline.data), c => c.charCodeAt(0));
+    /* لفّ الـPCM في WAV 16-bit mono */
+    const header = new ArrayBuffer(44);
+    const dv = new DataView(header);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, "RIFF"); dv.setUint32(4, 36 + pcm.length, true); w(8, "WAVE"); w(12, "fmt ");
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true);
+    dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, pcm.length, true);
+    const out = new Uint8Array(44 + pcm.length);
+    out.set(new Uint8Array(header), 0); out.set(pcm, 44);
+    return new Response(out, { headers: { "Content-Type": "audio/wav", "X-Model": model, "X-Rate": String(rate) } });
+   } catch (e) {
+    lastErr = String(e.message || e).slice(0, 200);
+   }
+  }
+  return json({ ok: false, error: lastErr }, 502);
+ }
+
  /* فحص حقيقي لأرقام صفحة الإحصائيات: بيرجّع نفس الـJSON اللي الصفحة بتشوفه */
  if (url.pathname === "/api/queue/stats-probe" && request.method === "GET") {
   const { channelStats } = await import("./stats.js");
