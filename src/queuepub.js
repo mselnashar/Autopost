@@ -205,6 +205,32 @@ export async function handleQueue(request, env, url) {
   }
  }
 
+ /* صورة مصغرة ليوتيوب — POST /api/queue/yt-thumb (x-video-id, x-slot، الجسم = صورة JPEG/PNG) */
+ if (url.pathname === "/api/queue/yt-thumb" && request.method === "POST") {
+  let slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  const videoId = String(request.headers.get("x-video-id") || "").trim();
+  const mime = String(request.headers.get("content-type") || "image/jpeg").split(";")[0];
+  const bytes = await request.arrayBuffer();
+  if (!videoId) return json({ ok: false, error: "x-video-id مطلوب" }, 400);
+  if (!bytes.byteLength) return json({ ok: false, error: "صورة فاضية" }, 400);
+  if (bytes.byteLength > 2097152) return json({ ok: false, error: "الصورة أكبر من 2MB (حد يوتيوب)" }, 400);
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const r = await fetch(
+    "https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=" + encodeURIComponent(videoId) + "&uploadType=media",
+    { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": mime }, body: bytes }
+   );
+   const text = await r.text();
+   let parsed = null;
+   try { parsed = JSON.parse(text); } catch (e) {}
+   return json({ ok: r.ok, http: r.status, slot: slot || "main", video_id: videoId, google: parsed, raw: String(text).slice(0, 1200) }, r.ok ? 200 : 502);
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* استعلامات صور إنجليزية لكل جملة (Gemini) — عشان الصورة تعبّر عن معنى الجملة */
  if (url.pathname === "/api/queue/image-queries" && request.method === "POST") {
   const body = await request.json().catch(() => ({}));
