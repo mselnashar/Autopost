@@ -156,7 +156,8 @@ export async function handleQueue(request, env, url) {
 
  /* حذف فيديو من قناة (خانة توكن) — للتنظيف فقط: x-slot, x-video */
  if (url.pathname === "/api/queue/yt-delete" && request.method === "POST") {
-  const slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  let slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
   const vid = String(request.headers.get("x-video") || "").trim();
   if (!/^[A-Za-z0-9_-]{6,20}$/.test(vid)) return json({ ok: false, error: "x-video مطلوب" }, 400);
   try {
@@ -173,7 +174,8 @@ export async function handleQueue(request, env, url) {
 
  /* رفع فيديو لقناة محددة (خانة توكن): x-slot, x-title, x-description, الجسم = mp4 */
  if (url.pathname === "/api/queue/yt-upload" && request.method === "POST") {
-  const slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  let slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
   let title = "", description = "";
   try { title = decodeURIComponent(request.headers.get("x-title") || ""); } catch (e) {}
   try { description = decodeURIComponent(request.headers.get("x-description") || ""); } catch (e) {}
