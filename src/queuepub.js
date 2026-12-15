@@ -154,6 +154,23 @@ export async function handleQueue(request, env, url) {
   }
  }
 
+ /* حذف فيديو من قناة (خانة توكن) — للتنظيف فقط: x-slot, x-video */
+ if (url.pathname === "/api/queue/yt-delete" && request.method === "POST") {
+  const slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  const vid = String(request.headers.get("x-video") || "").trim();
+  if (!/^[A-Za-z0-9_-]{6,20}$/.test(vid)) return json({ ok: false, error: "x-video مطلوب" }, 400);
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const r = await fetch("https://www.googleapis.com/youtube/v3/videos?id=" + encodeURIComponent(vid), {
+    method: "DELETE", headers: { Authorization: "Bearer " + token } });
+   if (r.status === 204) return json({ ok: true, deleted: vid, slot: slot || "main" });
+   return json({ ok: false, status: r.status, error: (await r.text()).slice(0, 300) }, 502);
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* رفع فيديو لقناة محددة (خانة توكن): x-slot, x-title, x-description, الجسم = mp4 */
  if (url.pathname === "/api/queue/yt-upload" && request.method === "POST") {
   const slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
