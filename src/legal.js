@@ -21,6 +21,7 @@ ${bodyHtml}
 }
 
 const CONTACT = "mselnashar@gmail.com";
+const PRIVACY_CONTACT = "techhouseeditor@gmail.com";
 
 export const TERMS_HTML = page("Terms of Service", `
 <h1>Terms of Service</h1>
@@ -38,30 +39,92 @@ export const TERMS_HTML = page("Terms of Service", `
 <p>Questions about these terms: <a href="mailto:${CONTACT}">${CONTACT}</a></p>
 `);
 
-export const PRIVACY_HTML = page("Privacy Policy", `
-<h1>Privacy Policy</h1>
-<p><strong>Effective date:</strong> December 1, 2026</p>
-<p>Aqwal Bot ("the Service") is a personal auto-posting tool operated by an individual ("the Operator"). This policy explains what data the Service handles and why.</p>
-<h2>1. Data the Service Stores</h2>
+function bilingualPage(title, bodyHtml) {
+ return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+ body { font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 18px; line-height: 1.85; color: #1c1c1c; }
+ h1 { font-size: 1.65rem; margin-bottom: 0.2em; }
+ h2 { font-size: 1.15rem; margin-top: 1.7em; }
+ p, li { font-size: 1rem; }
+ .updated { color: #666; font-size: 0.92rem; margin-top: 0; }
+ .en { direction: ltr; text-align: left; margin-top: 3em; border-top: 1px solid #ddd; padding-top: 2em; }
+ ul { padding-inline-start: 1.3em; }
+ a { color: #0b5cad; }
+ code { background: #f3f3f3; padding: 0.1em 0.3em; border-radius: 4px; }
+</style>
+</head>
+<body>
+${bodyHtml}
+</body>
+</html>`;
+}
+
+export const PRIVACY_HTML = bilingualPage("Privacy Policy / سياسة الخصوصية — Autoposter", `
+<h1>سياسة الخصوصية — Autoposter</h1>
+<p class="updated">آخر تحديث: ١٥ ديسمبر ٢٠٢٦</p>
+
+<p>تطبيق <strong>Autoposter</strong> أداة نشر شخصية، بيستخدمها صاحب الحساب بس، وبينشر على الصفحات اللي بيديرها هو نفسه: صفحة <strong>Tech house</strong> وصفحة <strong>حدث في مثل هذا اليوم</strong>. مفيش مستخدمين تانيين على التطبيق، ومفيش حسابات بتتسجل فيه.</p>
+
+<h2>١) الصلاحيات اللي التطبيق بيطلبها</h2>
 <ul>
-<li><strong>Account authorization tokens:</strong> OAuth access and refresh tokens for the social accounts you connect (such as YouTube and TikTok), stored solely so the Service can publish content on your behalf.</li>
-<li><strong>Content:</strong> text posts, and images or videos queued for publishing. Videos are stored only transiently on cloud storage while a publish operation is in progress, and are deleted after publishing completes.</li>
-<li><strong>Operational logs:</strong> timestamps and status records of publish operations, used only to operate and debug the Service.</li>
+<li><strong>صلاحية النشر على الصفحات:</strong> عشان ينشر المنشورات والفيديوهات على صفحات صاحب الحساب.</li>
+<li><strong>قراءة أرقام فيديوهات يوتيوب العامة:</strong> عدد المشاهدات واللايكات والتعليقات، لعرضها في لوحة التحكم بس.</li>
 </ul>
-<h2>2. What the Service Does Not Do</h2>
+
+<h2>٢) البيانات اللي بتتخزن</h2>
 <ul>
-<li>No personal data is sold, rented, or shared with third parties.</li>
-<li>No advertising, analytics tracking, or profiling.</li>
-<li>No data is collected from visitors of connected social accounts or from end users of any platform.</li>
+<li>توكنات التفويض (Access/Refresh tokens) الخاصة بالحسابات الموصولة.</li>
+<li>نصوص المنشورات والوسائط اللي في الطابور للنشر.</li>
+<li>سجلات تشغيل: وقت كل عملية نشر وحالتها.</li>
+<li>أرقام إحصاءات يوتيوب العامة (مشاهدات، لايكات، تعليقات) اللي بتتعرض في لوحة التحكم.</li>
 </ul>
-<h2>3. Third-Party Platforms</h2>
-<p>Publishing is performed through the official APIs of the connected platforms (Meta, Google/YouTube, TikTok, X). Content published to those platforms is governed by their respective privacy policies and terms.</p>
-<h2>4. Data Retention and Deletion</h2>
-<p>Authorization tokens are kept until you disconnect the account, at which point they are deleted. Transient media files are deleted automatically after publishing. To request deletion of any stored data, contact the Operator.</p>
-<h2>5. Security</h2>
-<p>Tokens and credentials are stored as encrypted secrets on the hosting platform (Cloudflare) and are never exposed publicly.</p>
-<h2>6. Changes</h2>
-<p>This policy may be updated from time to time; the effective date above reflects the latest revision.</p>
-<h2>7. Contact</h2>
-<p>Privacy questions or deletion requests: <a href="mailto:${CONTACT}">${CONTACT}</a></p>
+<p>كل البيانات دي بتتخزن في قاعدة بيانات <strong>D1</strong> الخاصة بالتطبيق على Cloudflare. مفاتيح الدخول والتوكنات بتتخزن كأسرار مشفّرة على Cloudflare ومش متاحة للعامة.</p>
+
+<h2>٣) مفيش بيع ولا مشاركة</h2>
+<p>التطبيق <strong>مش بيبيع ولا بيشارك البيانات مع أي طرف تالت</strong>، ومفيش إعلانات ولا تتبّع ولا تحليل سلوك، ومفيش أي بيانات بتتجمع عن زوار الصفحات أو عن مستخدمي أي منصة.</p>
+<p>الحاجة الوحيدة: لما بننشر منشور، المحتوى بيتبعت للمنصة اللي بتنشر عليها (ميتا ويوتيوب) عن طريق الـAPIs الرسمية بتاعتها — وده جزء من عملية النشر نفسها اللي صاحب الحساب طالبها. المحتوى المنشور على المنصات دي بيخضع لسياسات الخصوصية بتاعتها.</p>
+
+<h2>٤) حذف البيانات</h2>
+<p>صاحب الحساب يقدر يطلب حذف أي بيانات في أي وقت، ويقدر كمان يفصل الحساب من إعدادات المنصة في أي وقت. لطلب الحذف: <a href="mailto:${PRIVACY_CONTACT}">${PRIVACY_CONTACT}</a></p>
+
+<h2>٥) التواصل</h2>
+<p>أي سؤال عن الخصوصية أو طلب حذف بيانات: <a href="mailto:${PRIVACY_CONTACT}">${PRIVACY_CONTACT}</a></p>
+
+<div class="en">
+<h1>Privacy Policy — Autoposter</h1>
+<p class="updated">Last updated: December 15, 2026</p>
+
+<p><strong>Autoposter</strong> is a personal publishing tool used only by its owner, to post to pages the owner operates: <strong>Tech house</strong> and <strong>حدث في مثل هذا اليوم</strong> ("Today in History"). There are no other users and no sign-ups.</p>
+
+<h2>1. Permissions the app requests</h2>
+<ul>
+<li><strong>Publish permission on Pages:</strong> to publish posts and videos to the owner's own Pages.</li>
+<li><strong>Read public YouTube video statistics:</strong> views, likes and comments, shown in the owner's dashboard only.</li>
+</ul>
+
+<h2>2. What data is stored</h2>
+<ul>
+<li>OAuth access and refresh tokens for the connected accounts.</li>
+<li>Post text and media queued for publishing.</li>
+<li>Operational logs: timestamp and status of each publish operation.</li>
+<li>Public YouTube statistics (views, likes, comments) displayed in the dashboard.</li>
+</ul>
+<p>This data is stored in the app's own <strong>D1</strong> database on Cloudflare. Credentials and tokens are stored as encrypted secrets on Cloudflare and are never publicly accessible.</p>
+
+<h2>3. No selling, no sharing</h2>
+<p>The app <strong>does not sell or share data with any third party</strong>. There is no advertising, no tracking and no profiling, and no data is collected about visitors of the Pages or about users of any platform.</p>
+<p>The only outbound flow is the content itself, sent to the platform being published to (Meta and YouTube) through their official APIs as part of the publishing operation the owner requested. Published content is governed by those platforms' own privacy policies.</p>
+
+<h2>4. Data deletion</h2>
+<p>The owner can request deletion of any stored data at any time, and can revoke access from the platform's own settings at any time. Deletion requests: <a href="mailto:${PRIVACY_CONTACT}">${PRIVACY_CONTACT}</a></p>
+
+<h2>5. Contact</h2>
+<p>Privacy questions or deletion requests: <a href="mailto:${PRIVACY_CONTACT}">${PRIVACY_CONTACT}</a></p>
+</div>
 `);
+
