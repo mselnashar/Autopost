@@ -67,6 +67,34 @@
 
   const YT_STATUS = { scheduled: "مجدول", published: "اتنشر", late: "متأخر" };
 
+  /* عناوين فيها شرطات سفلية (إنجليزي) تتعرض بمسافات */
+  function cleanTitle(t) {
+    return String(t || "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function titleNode(text, href) {
+    const el = document.createElement(href ? "a" : "span");
+    el.className = "ti";
+    el.dir = "auto";
+    if (href) {
+      el.href = href;
+      el.target = "_blank";
+      el.rel = "noopener";
+    }
+    el.textContent = cleanTitle(text);
+    return el;
+  }
+
+  function channelLine(name) {
+    const wrap = document.createElement("div");
+    wrap.className = "chline";
+    const ch = document.createElement("span");
+    ch.className = "ch";
+    ch.textContent = name;
+    wrap.appendChild(ch);
+    return wrap;
+  }
+
   function ytWhen(value) {
     const d = new Date(value);
     if (isNaN(d)) return "—";
@@ -169,22 +197,15 @@
       main.className = "rec-main";
       const titleCell = document.createElement("td");
       titleCell.colSpan = 5;
-      const ch = document.createElement("span");
-      ch.className = "ch";
-      ch.textContent = r.channelName;
-      titleCell.appendChild(ch);
+      titleCell.appendChild(channelLine(r.channelName));
       if (r.videoId) {
-        const a = document.createElement("a");
-        a.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(r.videoId);
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.textContent = r.title || r.videoId;
-        titleCell.appendChild(a);
+        titleCell.appendChild(titleNode(r.title || r.videoId,
+          "https://www.youtube.com/watch?v=" + encodeURIComponent(r.videoId)));
       } else if (r.title) {
-        titleCell.appendChild(document.createTextNode(r.title));
+        titleCell.appendChild(titleNode(r.title));
       } else if (r.status === "scheduled") {
         const soon = document.createElement("span");
-        soon.className = "na";
+        soon.className = "na ti";
         soon.textContent = "العنوان لسه مش محدد";
         titleCell.appendChild(soon);
       } else {
@@ -290,20 +311,8 @@
       main.className = "rec-main";
       const titleCell = document.createElement("td");
       titleCell.colSpan = span;
-      const chip = document.createElement("span");
-      chip.className = "ch";
-      chip.textContent = r.pageName;
-      titleCell.appendChild(chip);
-      if (r.link) {
-        const a = document.createElement("a");
-        a.href = r.link;
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.textContent = r.title || "بدون عنوان";
-        titleCell.appendChild(a);
-      } else {
-        titleCell.appendChild(document.createTextNode(r.title || "بدون عنوان"));
-      }
+      titleCell.appendChild(channelLine(r.pageName));
+      titleCell.appendChild(titleNode(r.title || "بدون عنوان", r.link || ""));
       if (r.note) {
         const note = document.createElement("div");
         note.className = "na";
