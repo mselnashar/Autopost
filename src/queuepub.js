@@ -5,7 +5,7 @@
  * كل منصة لها صف في video_receipts: started | ok | failed. صف started بلا نتيجة = غير مؤكد، لا يُعاد النشر تلقائيًا. */
 import { json, MAX_REEL_BYTES, GRAPH_VERSION, pageId, stripMd, topicFromContent } from "./config.js";
 import { publishReel, publishStagedReel, fbPermalink } from "./facebook.js";
-import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
+import { publishVideoToYouTube, publishVideoToInstagram, igCreateContainer, igWaitReady, igPublishContainer } from "./video.js";
 import { platformEnabled } from "./platforms.js";
 import { getGoogleToken, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { generateArticle, generateAutoContent } from "./generation.js";
@@ -386,6 +386,60 @@ function parseTags(raw) {
   } catch (e) {
    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
   }
+ }
+
+ /* حاوية إنستجرام: POST /api/queue/ig-container — تجهيز بدون نشر (الجسم mp4، الهيدرز: x-description, x-cover-url) */
+ if (url.pathname === "/api/queue/ig-container" && request.method === "POST") {
+  let desc = "";
+  try { desc = decodeURIComponent(String(request.headers.get("x-description") || "")); } catch (e) { desc = String(request.headers.get("x-description") || ""); }
+  const cover = String(request.headers.get("x-cover-url") || "").trim();
+  const bytes = await request.arrayBuffer();
+  if (!bytes.byteLength || bytes.byteLength > MAX_REEL_BYTES) return json({ ok: false, error: "حجم الفيديو غير صالح" }, 400);
+  try {
+   const staged = await stageVideo(env, url.origin, bytes, "mp4");
+   const { creation_id } = await igCreateContainer(env, staged.url, desc, cover);
+   await igWaitReady(env, creation_id);
+   return json({ ok: true, ready: true, creation_id, media_key: staged.key, media_url: staged.url });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ /* إطلاق حاوية إنستجرام جاهزة: POST /api/queue/ig-release (x-creation-id, x-number اختياري, x-media-key اختياري) */
+ if (url.pathname === "/api/queue/ig-release" && request.method === "POST") {
+  const cid = String(request.headers.get("x-creation-id") || "").trim();
+  if (!/^[0-9]+$/.test(cid)) return json({ ok: false, error: "x-creation-id مطلوب" }, 400);
+  const num = Number(request.headers.get("x-number") || 0);
+  const mkey = String(request.headers.get("x-media-key") || "").trim();
+  try {
+   const id = await igPublishContainer(env, cid);
+   if (Number.isInteger(num) && num > 0) {
+    await env.DB.prepare("UPDATE video_receipts SET status='ok',remote_id=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform='instagram'").bind(String(id), num).run().catch(() => {});
+   }
+   if (mkey) await deleteMedia(env, mkey).catch(() => {});
+   return json({ ok: true, media_id: id });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ /* مسودات فيسبوك (بدون تعديل): GET /api/queue/fb-drafts */
+ if (url.pathname === "/api/queue/fb-drafts" && request.method === "GET") {
+  if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "لا يوجد توكن صفحة" }, 500);
+  const pid = pageId(env);
+  const tok = encodeURIComponent(env.PAGE_ACCESS_TOKEN);
+  const out = {};
+  for (const [k, q] of Object.entries({
+   unpublished: `https://graph.facebook.com/${GRAPH_VERSION}/${pid}/videos?published=false&fields=id,created_time,status,description&limit=25&access_token=${tok}`,
+   recent: `https://graph.facebook.com/${GRAPH_VERSION}/${pid}/videos?fields=id,created_time,status&limit=5&access_token=${tok}`
+  })) {
+   try {
+    const r = await fetch(q);
+    const d = await r.json();
+    out[k] = d.error ? { error: String(d.error.message || "").slice(0, 200) } : { count: (d.data || []).length, items: (d.data || []).map(v => ({ id: v.id, created: v.created_time, status: v.status && v.status.video_status })) };
+   } catch (e) { out[k] = { error: String(e.message || e).slice(0, 200) }; }
+  }
+  return json({ ok: true, ...out });
  }
 
  /* نشر مسودة ريل جاهزة: POST /api/queue/fb-reel-publish (x-video-id) */

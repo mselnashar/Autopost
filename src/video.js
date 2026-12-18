@@ -235,7 +235,8 @@ async function igBusinessId(env) {
  return id;
 }
 
-async function publishVideoToInstagram(env, videoUrl, caption, coverUrl) {
+/* حاوية إنستجرام على مرحلتين: تجهيز (بدون نشر) ثم إطلاق — عشان الفشل في التجهيز ما يسيبش نشر على منصة واحدة */
+async function igCreateContainer(env, videoUrl, caption, coverUrl) {
  const { base, token, id: ig } = await igContext(env);
 
  /* 1) إنشاء حاوية الريلز */
@@ -256,7 +257,11 @@ async function publishVideoToInstagram(env, videoUrl, caption, coverUrl) {
   throw Error(md.error?.message || "تعذر إنشاء ريل إنستغرام");
  }
 
- /* 2) انتظار معالجة الفيديو */
+ return { creation_id: md.id, base, token };
+}
+
+async function igWaitReady(env, creationId) {
+ const { base, token } = await igContext(env);
  let ready = false;
 
  /* معالجة ريل إنستغرام ممكن تاخد دقيقتين ونص؛ المهلة القديمة (٦٠ ثانية) كانت بتفشل من غير سبب حقيقي */
@@ -264,20 +269,24 @@ async function publishVideoToInstagram(env, videoUrl, caption, coverUrl) {
   await sleep(3000);
 
   const st = await fetch(
-   `${base}/${md.id}?fields=status_code&access_token=${encodeURIComponent(token)}`
+   `${base}/${creationId}?fields=status_code&access_token=${encodeURIComponent(token)}`
   );
   const sd = await st.json().catch(() => ({}));
 
   if (sd.status_code === "FINISHED") ready = true;
   if (sd.status_code === "ERROR") throw Error("إنستغرام رفض معالجة الفيديو");
+  if (sd.status_code === "EXPIRED") throw Error("انتهت صلاحية حاوية إنستغرام");
  }
 
  if (!ready) throw Error("انتهت مهلة معالجة فيديو إنستغرام");
+ return true;
+}
 
- /* 3) النشر */
+async function igPublishContainer(env, creationId) {
+ const { base, token, id: ig } = await igContext(env);
  const pub = await fetch(`${base}/${ig}/media_publish`, {
   method: "POST",
-  body: new URLSearchParams({ creation_id: md.id, access_token: token })
+  body: new URLSearchParams({ creation_id: creationId, access_token: token })
  });
  const pd = await pub.json().catch(() => ({}));
 
@@ -286,6 +295,12 @@ async function publishVideoToInstagram(env, videoUrl, caption, coverUrl) {
  }
 
  return pd.id;
+}
+
+async function publishVideoToInstagram(env, videoUrl, caption, coverUrl) {
+ const { creation_id } = await igCreateContainer(env, videoUrl, caption, coverUrl);
+ await igWaitReady(env, creation_id);
+ return await igPublishContainer(env, creation_id);
 }
 
 /* ---------- إكس: رفع فيديو مجزأ ثم تغريدة ---------- */
@@ -654,5 +669,6 @@ async function videoPlatformsStatus(env) {
 export {
  publishVideoPlatforms, videoPlatformsStatus, checkVideoPlatformsHealth,
  publishVideoToYouTube, publishVideoToInstagram, publishVideoToX, publishVideoToTikTok,
+ igCreateContainer, igWaitReady, igPublishContainer,
  ytAccessToken, getSetting, setSetting, ytConfigured, ttConfigured, igContext, refreshIgToken
 };
