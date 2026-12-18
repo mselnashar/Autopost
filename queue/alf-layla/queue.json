@@ -37,6 +37,32 @@
    "at": "2026-12-18T23:14:00Z"
   },
   {
+   "night": 2,
+   "videoId": "P-6YP-5f868",
+   "publishAt": "2026-12-20T10:00:00Z",
+   "title": "الغزالة اللي قاعدة جنب الشيخ؟ دي مراته · ألف ليلة وليلة · الليلة الثانية",
+   "masterSha256": "934df631c71495fd63a1ca45a5c768c644aa33d262a1fb1a207fb7c8de509ea5",
+   "coverSha256": "aeb857a823da2450cbc8f0166c38598f9490a5b84c7e7223f36fbab03f6ed768",
+   "coverCheck": {
+    "max": {
+     "mean": 5.18,
+     "within12": 89.7,
+     "size": [
+      405,
+      720
+     ]
+    },
+    "sa": null,
+    "note": "shortsAspectRatio asset لم يكن متاح وقت الجدولة؛ maxres اتأكد (5.18 / 89.7%) وإطار الفيديو 62.26 / 20.4%. يُعاد الفحص اليومي."
+   },
+   "archived": {
+    "ok": true,
+    "path": "pilot/alf-layla/ep02-v2-master",
+    "commit": "db03275"
+   },
+   "at": "2026-12-18T21:37:45Z"
+  },
+  {
    "night": 3,
    "videoId": "gIsN0tIcP8Y",
    "publishAt": "2026-12-20T14:00:00Z",
