@@ -236,6 +236,51 @@ async function publishReel(env, bytes, description, coverUrl, opts) {
   throw Error(ud.debug_info?.message || ud.error?.message || "فشل رفع الفيديو");
  }
 
+ /* 3أ) مسار بديل: تركيب الكوفر قبل الإنهاء (جلسة واحدة، مفيش مسودة) */
+ if (coverUrl && opts && opts.preFinishThumb) {
+  let blob2;
+  if (opts.coverKey) {
+   const obj2 = env.MEDIA ? await env.MEDIA.get(opts.coverKey) : null;
+   if (!obj2) throw Error("الكوفر مش موجود في التخزين: " + opts.coverKey);
+   blob2 = new Blob([await obj2.arrayBuffer()], { type: obj2.httpMetadata?.contentType || "image/jpeg" });
+  } else {
+   const img2 = await fetch(coverUrl);
+   if (!img2.ok) throw Error("تعذر تحميل الكوفر: HTTP " + img2.status);
+   blob2 = await img2.blob();
+  }
+  const form2 = new FormData();
+  form2.append("source", blob2, "cover.jpg");
+  form2.append("is_preferred", "true");
+  form2.append("access_token", token);
+  const tr2 = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${sd.video_id}/thumbnails`, { method: "POST", body: form2 });
+  const td2 = await tr2.json().catch(() => ({}));
+  if (!tr2.ok || td2.error) throw Error("تركيب الكوفر قبل الإنهاء فشل: " + (td2.error?.message || tr2.status));
+
+  const vr2 = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${sd.video_id}/thumbnails?fields=uri,is_preferred&access_token=${token}`);
+  const vd2 = await vr2.json().catch(() => ({}));
+  const pref2 = (vd2.data || []).find(x => x.is_preferred);
+  if (!pref2 || !pref2.uri) throw Error("الكوفر ما اتأكدش قبل الإنهاء (مفيش صورة مفضّلة)");
+
+  if (stageOnly) return { staged: true, video_id: sd.video_id, thumb_uri: pref2.uri };
+
+  const fin2 = await fetch(base, {
+   method: "POST",
+   body: new URLSearchParams({
+    upload_phase: "finish",
+    video_id: sd.video_id,
+    video_state: "PUBLISHED",
+    description,
+    is_ai_generated: "true",
+    access_token: token
+   })
+  });
+  const fd2 = await fin2.json().catch(() => ({}));
+  if (!fin2.ok || fd2.success === false) {
+   throw Error("الكوفر مركّب بس النشر فشل: " + (fd2.error?.message || fin2.status));
+  }
+  return sd.video_id;
+ }
+
  /* 3) الإنهاء: لو فيه كوفر معتمد بنعمل الريل مسودة الأول — ممنوع ريل Public من غير كوفر */
  const wantCover = !!coverUrl;
  const fin = await fetch(base, {

@@ -423,6 +423,33 @@ function parseTags(raw) {
   }
  }
 
+ /* تحديث وصف مسودة (قبل النشر فقط): POST /api/queue/fb-video-desc (x-video-id, x-description) */
+ if (url.pathname === "/api/queue/fb-video-desc" && request.method === "POST") {
+  const vid = String(request.headers.get("x-video-id") || "").trim();
+  if (!/^[0-9]+$/.test(vid)) return json({ ok: false, error: "x-video-id مطلوب" }, 400);
+  if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "لا يوجد توكن صفحة" }, 500);
+  let desc = "";
+  try { desc = decodeURIComponent(String(request.headers.get("x-description") || "")); } catch (e) { desc = String(request.headers.get("x-description") || ""); }
+  const tok = encodeURIComponent(env.PAGE_ACCESS_TOKEN);
+  const w = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${vid}`, {
+   method: "POST",
+   body: new URLSearchParams({ description: desc, access_token: env.PAGE_ACCESS_TOKEN })
+  });
+  const wd = await w.json().catch(() => ({}));
+  const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${vid}?fields=description,thumbnails{uri,is_preferred}&access_token=${tok}`);
+  const d = await r.json().catch(() => ({}));
+  const th = (d.thumbnails && d.thumbnails.data) || [];
+  const now = String(d.description || "");
+  return json({
+   ok: !d.error && now.trim() === desc.trim(),
+   write_error: wd.error ? String(wd.error.message || "").slice(0, 200) : undefined,
+   read_error: d.error ? String(d.error.message || "").slice(0, 200) : undefined,
+   description: now.slice(0, 400),
+   matches: now.trim() === desc.trim(),
+   preferred_thumb: (th.find(x => x.is_preferred) || {}).uri
+  });
+ }
+
  /* مسودات فيسبوك (بدون تعديل): GET /api/queue/fb-drafts */
  if (url.pathname === "/api/queue/fb-drafts" && request.method === "GET") {
   if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "لا يوجد توكن صفحة" }, 500);
@@ -1254,11 +1281,11 @@ function parseTags(raw) {
   const th = (d.thumbnails && d.thumbnails.data) || [];
   let pub = null;
   try {
-   const pr = await fetch(`https://graph.facebook.com/v21.0/${fid}?fields=is_published,unpublished_content_type&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
+   const pr = await fetch(`https://graph.facebook.com/v21.0/${fid}?fields=status{publishing_phase{publish_status,publish_time},video_status}&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
    const pd = await pr.json();
-   pub = pd.error ? { error: String(pd.error.message || "").slice(0, 160) } : { is_published: pd.is_published, unpublished_content_type: pd.unpublished_content_type };
+   pub = pd.error ? { error: String(pd.error.message || "").slice(0, 200) } : pd;
   } catch (e) { pub = { error: String(e.message || e).slice(0, 160) }; }
-  return json({ ok: !d.error, video: d.error ? undefined : { id: d.id, description: String(d.description || "").slice(0, 120), created_time: d.created_time, length: d.length, permalink_url: d.permalink_url, status: d.status && d.status.video_status, preferred_thumb: (th.find(x => x.is_preferred) || {}).uri, thumbs: th.map(x => ({ uri: x.uri, is_preferred: !!x.is_preferred, w: x.width, h: x.height })) }, pub, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
+  return json({ ok: !d.error, video: d.error ? undefined : { id: d.id, description: String(d.description || "").slice(0, 120), created_time: d.created_time, length: d.length, permalink_url: d.permalink_url, status: d.status && d.status.video_status, publishing_phase: (d.status && d.status.publishing_phase) || null, processing_phase: (d.status && d.status.processing_phase) || null, preferred_thumb: (th.find(x => x.is_preferred) || {}).uri, thumbs: th.map(x => ({ uri: x.uri, is_preferred: !!x.is_preferred, w: x.width, h: x.height })) }, pub, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
  }
 
  if (url.pathname === "/api/queue/fb-about" && (request.method === "GET" || request.method === "POST")) {
@@ -1325,7 +1352,8 @@ function parseTags(raw) {
  };
 
  if (want("facebook")) await run("facebook", async () => {
-  const r = await publishReel(env, bytes, description, coverUrl, { stageOnly, coverKey });
+  const preFinish = String(request.headers.get("x-cover-mode") || "") === "prefinish";
+  const r = await publishReel(env, bytes, description, coverUrl, { stageOnly, coverKey, preFinishThumb: preFinish });
   if (r && r.staged) {
    out.facebook = { status: "staged", id: r.video_id, thumb_uri: r.thumb_uri };
    await env.DB.prepare("UPDATE video_receipts SET status='staged',remote_id=?,updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform='facebook'").bind(r.video_id, number).run().catch(() => {});
