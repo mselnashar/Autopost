@@ -229,6 +229,38 @@ async function facebookRows(env, from, to, now) {
 async function instagramRows(env, from, to, now) {
  const rows = [];
 
+ const seen = new Set();
+
+ /* (١) المنشور فعلًا: publish_logs فيها نتيجة إنستجرام لكل بوست اتوزّع عليه */
+ const logs = await table(
+  env,
+  "SELECT l.id, l.post_id, l.created_at, l.platforms, p.content FROM publish_logs l " +
+  "LEFT JOIN posts p ON p.id = l.post_id " +
+  "WHERE l.platforms LIKE '%instagram%' ORDER BY l.id DESC LIMIT 60"
+ );
+ for (const l of logs) {
+  let parsed;
+  try { parsed = JSON.parse(l.platforms || "{}"); } catch (e) { continue; }
+  const ig = parsed.instagram;
+  if (!ig || !ig.ok || !ig.id) continue;
+  const at = parseTs(l.created_at);
+  if (!(at >= from && at <= now)) continue;
+  seen.add(String(ig.id));
+  rows.push({
+   page: "instagram",
+   pageName: "إنستجرام",
+   at: iso(at),
+   title: firstLine(l.content) || "منشور",
+   status: "published",
+   link: "",
+   postId: String(ig.id),
+   kind: "",
+   likes: null,
+   comments: null
+  });
+ }
+
+ /* (٢) مصدر تاني: ig_posts (ريلز وصور منشورة من مسار تاني) */
  const published = await table(
   env,
   "SELECT id, kind, title, media_id, published_at FROM ig_posts WHERE published_at IS NOT NULL " +
@@ -237,6 +269,7 @@ async function instagramRows(env, from, to, now) {
  for (const p of published) {
   const at = parseTs(p.published_at);
   if (!(at >= from && at <= now)) continue;
+  if (p.media_id && seen.has(String(p.media_id))) continue;
   rows.push({
    page: "instagram",
    pageName: "إنستجرام",
