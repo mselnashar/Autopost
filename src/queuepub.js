@@ -510,6 +510,10 @@ function parseTags(raw) {
   let tagsRaw = "";
   try { tagsRaw = decodeURIComponent(request.headers.get("x-tags") || ""); } catch (e) { tagsRaw = String(request.headers.get("x-tags") || ""); }
   const tags = parseTags(tagsRaw);
+  /* pilot: رفع خاص اختياري — مسموح لقناة أقوال بس، والافتراضي زي ما هو (عام) */
+  const privacyReq = String(request.headers.get("x-privacy") || "").toLowerCase().trim();
+  if (privacyReq && privacyReq !== "private") return json({ ok: false, error: "x-privacy المسموح: private فقط" }, 400);
+  if (privacyReq === "private" && slot !== "") return json({ ok: false, error: "الرفع الخاص مقصور على قناة أقوال" }, 400);
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength) return json({ ok: false, error: "ملف فاضي" }, 400);
   if (!title) return json({ ok: false, error: "x-title مطلوب" }, 400);
@@ -519,7 +523,7 @@ function parseTags(raw) {
    const meta = {
     snippet: { title: title.slice(0, 100), description: description.slice(0, 4900), categoryId: "27", defaultLanguage: "ar",
                ...(tags.length ? { tags } : {}) },
-    status: { privacyStatus: "public", selfDeclaredMadeForKids: false }
+    status: { privacyStatus: privacyReq === "private" ? "private" : "public", selfDeclaredMadeForKids: false }
    };
    const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
     method: "POST",
@@ -532,6 +536,57 @@ function parseTags(raw) {
    const ud = await up.json().catch(() => ({}));
    if (!up.ok || !ud.id) return json({ ok: false, error: "upload " + up.status + ": " + JSON.stringify(ud).slice(0, 300) }, 502);
    return json({ ok: true, slot: slot || "main", video_id: ud.id, url: "https://youtu.be/" + ud.id, title });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ /* pilot: حالة فيديو موجود — POST /api/queue/yt-status {videoId, publishAt?} أو {videoId, privacy:"public"}
+    أقوال فقط، على فيديو موجود بالفعل (مفيش رفع)، ومحتاج x-confirm-video-id مطابق */
+ if (url.pathname === "/api/queue/yt-status" && request.method === "POST") {
+  let b = {};
+  try { b = await request.json(); } catch (e) {}
+  const vid = String(b.videoId || "").trim();
+  const confirm = String(request.headers.get("x-confirm-video-id") || "").trim();
+  if (!/^[A-Za-z0-9_-]{6,20}$/.test(vid)) return json({ ok: false, error: "videoId غير صحيح" }, 400);
+  if (confirm !== vid) return json({ ok: false, error: "x-confirm-video-id لازم يطابق videoId" }, 400);
+  const slot = String(b.slot || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot !== "" && slot !== "main") return json({ ok: false, error: "تغيير الحالة مقصور على قناة أقوال" }, 400);
+  const publishAt = String(b.publishAt || "").trim();
+  const toPublic = String(b.privacy || "").toLowerCase() === "public";
+  if (!publishAt && !toPublic) return json({ ok: false, error: "مطلوب publishAt أو privacy=public" }, 400);
+  if (publishAt && toPublic) return json({ ok: false, error: "اختار واحد: جدولة أو نشر فوري" }, 400);
+  if (publishAt) {
+   const when = Date.parse(publishAt);
+   if (!Number.isFinite(when)) return json({ ok: false, error: "publishAt مش تاريخ صحيح" }, 400);
+   if (when < Date.now() + 60 * 1000) return json({ ok: false, error: "publishAt لازم يكون في المستقبل" }, 400);
+  }
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, "");
+   const cur = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status,snippet&id=" + encodeURIComponent(vid), { headers: { Authorization: "Bearer " + token } });
+   const cd = await cur.json().catch(() => ({}));
+   const item = (cd.items || [])[0];
+   if (!item) return json({ ok: false, error: "الفيديو مش موجود على قناة أقوال: " + vid }, 404);
+   const cs = item.status || {};
+   if (cs.privacyStatus !== "private") return json({ ok: false, error: "الفيديو مش private (" + cs.privacyStatus + ") — مش هنغيّر حالته" }, 409);
+   const status = {
+    privacyStatus: publishAt ? "private" : "public",
+    selfDeclaredMadeForKids: !!cs.selfDeclaredMadeForKids,
+    embeddable: cs.embeddable !== false,
+    license: cs.license || "youtube",
+    publicStatsViewable: cs.publicStatsViewable !== false
+   };
+   if (publishAt) status.publishAt = new Date(publishAt).toISOString();
+   if (typeof b.containsSyntheticMedia === "boolean") status.containsSyntheticMedia = b.containsSyntheticMedia;
+   const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status", {
+    method: "PUT",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ id: vid, status })
+   });
+   const d = await r.json().catch(() => ({}));
+   if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message || "فشل التحديث" }, 502);
+   return json({ ok: true, video_id: vid, privacy: d.status?.privacyStatus, publish_at: d.status?.publishAt || null });
   } catch (e) {
    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
   }
