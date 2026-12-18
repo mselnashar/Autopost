@@ -161,6 +161,38 @@ def verify_cover(video_id, cover_path, tries=6, wait=20):
     return {"ok": False, "checks": last, "attempts": tries}
 
 
+PUBLISHING_FILES = {
+    "scripts/alf_layla_publish.py": "scripts/alf_layla_publish.py",
+    "queue/alf-layla/queue.json": "queue/alf-layla/queue.json",
+    "queue/alf-layla/README.md": "queue/alf-layla/README.md",
+    "queue/alf-layla/BACKUP.md": "README.md",
+    "worker/wrangler.jsonc": "wrangler.jsonc",
+    "worker/src/queuepub.js": "src/queuepub.js",
+    "worker/test/pilot_guard.test.mjs": "test/pilot_guard.test.mjs",
+    "worker/test/yt_upload_privacy.test.mjs": "test/yt_upload_privacy.test.mjs",
+}
+
+
+def sync_backup(commit_msg=None):
+    """مرآة جانب النشر في ريبو الباك أب + مانيفست + دفع، وترجع الهاشات."""
+    if not BACKUP_DIR.exists():
+        return {"ok": False, "error": "ريبو الباك أب مش موجود"}
+    dst_root = BACKUP_DIR / "publishing"
+    lines = []
+    for rel, src_rel in PUBLISHING_FILES.items():
+        src = ROOT / src_rel
+        dst = dst_root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(src.read_bytes())
+        lines.append(f"{sha256_file(dst)}  {rel}")
+    (dst_root / "MANIFEST.sha256").write_text("\n".join(lines) + "\n")
+    git(BACKUP_DIR, "add", "-A", check=False)
+    git(BACKUP_DIR, "commit", "-q", "-m", commit_msg or "publishing: sync publish side", check=False)
+    git(BACKUP_DIR, "push", "-q", "origin", "main", check=False)
+    return {"ok": True, "commit": git(BACKUP_DIR, "rev-parse", "--short", "HEAD", check=False),
+            "files": {rel: sha256_file(dst_root / rel) for rel in PUBLISHING_FILES}}
+
+
 def git(cwd, *args, check=True):
     p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
     if check and p.returncode != 0:
@@ -266,6 +298,7 @@ def cmd_publish(a):
     git(ROOT, "add", "queue/alf-layla/queue.json", check=False)
     git(ROOT, "commit", "-q", "-m", f"queue/alf-layla: night {night} -> {vid} @ {publish_at}", check=False)
     git(ROOT, "push", "-q", "origin", "main", check=False)
+    sync_backup(f"publishing: night {night} -> {vid} @ {publish_at}")
     print(json.dumps({"ok": True, "video_id": vid, "url": f"https://youtu.be/{vid}", "publishAt": publish_at,
                       "title": info.get("title"), "coverCheck": ver["checks"], "archive": arch,
                       "registry_commit": git(ROOT, "rev-parse", "--short", "HEAD", check=False)}, ensure_ascii=False))
@@ -325,6 +358,7 @@ def cmd_reschedule(a):
     git(ROOT, "add", "queue/alf-layla/queue.json", check=False)
     git(ROOT, "commit", "-q", "-m", f"queue/alf-layla: night {ep['night']} moved {old} -> {publish_at}", check=False)
     git(ROOT, "push", "-q", "origin", "main", check=False)
+    sync_backup(f"publishing: night {ep['night']} moved {old} -> {publish_at}")
     print(json.dumps({"ok": True, "video_id": a.video_id, "night": ep["night"], "from": old, "to": publish_at,
                       "worker": res}, ensure_ascii=False))
 
@@ -347,8 +381,12 @@ def main():
     rs.add_argument("--video-id", required=True)
     rs.add_argument("--date", required=True)
     rs.add_argument("--slot", required=True)
+    sub.add_parser("sync")
     a = p.parse_args()
-    {"publish": cmd_publish, "check": cmd_check, "reschedule": cmd_reschedule}[a.cmd](a)
+    if a.cmd == "sync":
+        print(json.dumps(sync_backup(), ensure_ascii=False, indent=1))
+    else:
+        {"publish": cmd_publish, "check": cmd_check, "reschedule": cmd_reschedule}[a.cmd](a)
 
 
 if __name__ == "__main__":
