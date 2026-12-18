@@ -88,3 +88,21 @@ await run("status after cover", "/api/queue/yt-status", { videoId: "PilotVid001"
 
 console.log("--- H: second schedule attempt ---");
 await run("status again", "/api/queue/yt-status", { videoId: "PilotVid001", publishAt: FUT }, { "x-confirm-video-id": "PilotVid001" });
+
+console.log("--- I: reschedule without the explicit header (old behaviour) ---");
+const beforeResched = ytCalls.length;
+await run("reschedule, no header", "/api/queue/yt-status", { videoId: "PilotVid001", publishAt: FUT }, { "x-confirm-video-id": "PilotVid001" });
+console.log("   youtube PUTs by that attempt:", ytCalls.filter(c => c.startsWith("PUT")).length - beforeResched >= 0 ? "(see above)" : "");
+
+console.log("--- J: reschedule with x-allow-reschedule: 1 ---");
+const LATER = new Date(Date.now() + 7200e3).toISOString();
+await run("reschedule, allowed", "/api/queue/yt-status", { videoId: "PilotVid001", publishAt: LATER }, { "x-confirm-video-id": "PilotVid001", "x-allow-reschedule": "1" });
+
+console.log("--- K: reschedule a scheduled pilot to public (must refuse) ---");
+await run("reschedule to public", "/api/queue/yt-status", { videoId: "PilotVid001", privacy: "public" }, { "x-confirm-video-id": "PilotVid001", "x-allow-reschedule": "1" });
+
+console.log("--- L: reschedule with the header but no publishAt (must refuse) ---");
+await run("reschedule, no publishAt", "/api/queue/yt-status", { videoId: "PilotVid001" }, { "x-confirm-video-id": "PilotVid001", "x-allow-reschedule": "1" });
+
+console.log("--- M: header on a non-pilot id still refused ---");
+await run("reschedule unknown id", "/api/queue/yt-status", { videoId: "RandomVid01", publishAt: LATER }, { "x-confirm-video-id": "RandomVid01", "x-allow-reschedule": "1" });

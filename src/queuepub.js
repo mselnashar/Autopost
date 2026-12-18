@@ -610,11 +610,15 @@ function parseTags(raw) {
   } catch (e) { pilot = null; }
   if (!pilot) return json({ ok: false, error: "الفيديو ده مش من رفع الطيار الخاص على أقوال — مرفوض" }, 403);
   if (!pilot.cover_set_at) return json({ ok: false, error: "الكوفر المقصود ما اتثبتش على الفيديو ده — وقف" }, 409);
-  if (pilot.publish_at) return json({ ok: false, error: "الفيديو ده اتجدول خلاص — مفيش تغيير تاني", publish_at: pilot.publish_at }, 409);
+  /* إعادة جدولة: مسموحة بس بطلب صريح x-allow-reschedule: 1 على فيديو طيار كوڤره متثبت وprivate،
+     وبتنقل الموعد لفترة تانية (مش بتنشر عام). من غير الهيدر ده السلوك القديم زي ما هو. */
+  const allowReschedule = String(request.headers.get("x-allow-reschedule") || "").trim() === "1";
+  if (pilot.publish_at && !allowReschedule) return json({ ok: false, error: "الفيديو ده اتجدول خلاص — مفيش تغيير تاني", publish_at: pilot.publish_at }, 409);
   const publishAt = String(b.publishAt || "").trim();
   const toPublic = String(b.privacy || "").toLowerCase() === "public";
   if (!publishAt && !toPublic) return json({ ok: false, error: "مطلوب publishAt أو privacy=public" }, 400);
   if (publishAt && toPublic) return json({ ok: false, error: "اختار واحد: جدولة أو نشر فوري" }, 400);
+  if (pilot.publish_at && !publishAt) return json({ ok: false, error: "إعادة الجدولة لازم publishAt — مفيش نشر فوري على فيديو متجدول" }, 400);
   if (publishAt) {
    const when = Date.parse(publishAt);
    if (!Number.isFinite(when)) return json({ ok: false, error: "publishAt مش تاريخ صحيح" }, 400);

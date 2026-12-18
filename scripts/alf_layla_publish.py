@@ -23,7 +23,8 @@ REGISTRY = ROOT / "queue" / "alf-layla" / "queue.json"
 WORKER = "https://aqwal-bot.mselnashar.workers.dev"
 KEY_FILE = Path("/home/sandbox/.publish-key")
 BACKUP_DIR = Path("/home/sandbox/bk")
-SLOT_HOUR = 16  # ٤ العصر القاهرة
+SLOTS = ("12:00", "16:00", "21:00")  # توقيت القاهرة، ٣ ليالي في اليوم
+MIN_LEAD_MIN = 90  # مفيش جدولة لخانة أقرب من ساعة ونص
 UA = "curl/8.5.0"
 
 
@@ -74,23 +75,33 @@ def save_registry(reg):
     REGISTRY.write_text(json.dumps(reg, ensure_ascii=False, indent=1) + "\n")
 
 
-def slot_utc(day):
-    """16:00 القاهرة -> UTC، بصيغة 2026-12-21T14:00:00Z"""
-    dt = datetime(day.year, day.month, day.day, SLOT_HOUR, 0, tzinfo=CAIRO).astimezone(timezone.utc)
+def slot_utc(day, hhmm):
+    """خانة بتوقيت القاهرة -> UTC، بصيغة 2026-12-21T14:00:00Z"""
+    h, m = (int(x) for x in hhmm.split(":"))
+    dt = datetime(day.year, day.month, day.day, h, m, tzinfo=CAIRO).astimezone(timezone.utc)
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def taken_days(reg):
-    return {ep["publishAt"][:10] for ep in reg.get("episodes", []) if ep.get("publishAt")}
+def taken_slots(reg):
+    return {ep["publishAt"] for ep in reg.get("episodes", []) if ep.get("publishAt")}
 
 
-def next_free_day(reg, today=None):
-    today = today or datetime.now(CAIRO).date()
-    taken = taken_days(reg)
-    d = today + timedelta(days=1)
-    while d.isoformat() in taken:
+def next_free_slot(reg, now=None, days_ahead=30):
+    """أول خانة فاضية (تاريخ + ساعة) بعد now + هامش الأمان"""
+    now = now or datetime.now(timezone.utc)
+    taken = taken_slots(reg)
+    d = now.astimezone(CAIRO).date()
+    for _ in range(days_ahead):
+        for hhmm in SLOTS:
+            iso = slot_utc(d, hhmm)
+            when = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            if when < now + timedelta(minutes=MIN_LEAD_MIN):
+                continue
+            if iso in taken:
+                continue
+            return d, hhmm, iso
         d += timedelta(days=1)
-    return d
+    return None, None, None
 
 
 def compare_images(served_bytes, cover_path):
@@ -183,12 +194,17 @@ def cmd_publish(a):
         die(f"الليلة {night} متسجلة قبل كده", registry=REGISTRY.as_posix())
     if a.date:
         day = datetime.strptime(a.date, "%Y-%m-%d").date()
-        if day.isoformat() in taken_days(reg):
-            die(f"اليوم {day} محجوز", taken=sorted(taken_days(reg)))
+        slot = a.slot or next((s for s in SLOTS if slot_utc(day, s) not in taken_slots(reg)), None)
+        if not slot:
+            die(f"كل خانات {day} محجوزة", taken=sorted(taken_slots(reg)))
+        publish_at = slot_utc(day, slot)
+        if publish_at in taken_slots(reg):
+            die(f"الخانة {day} {slot} محجوزة", taken=sorted(taken_slots(reg)))
     else:
-        day = next_free_day(reg)
-    publish_at = slot_utc(day)
-    plan = {"night": night, "date": day.isoformat(), "publishAt": publish_at, "master_sha256": master_sha,
+        day, slot, publish_at = next_free_slot(reg)
+        if not publish_at:
+            die("مفيش خانة فاضية في ٣٠ يوم")
+    plan = {"night": night, "date": day.isoformat(), "slot": slot, "publishAt": publish_at, "master_sha256": master_sha,
             "cover_sha256": cover_sha, "title": meta["title"], "size": os.path.getsize(a.master)}
     if a.dry_run:
         print(json.dumps({"ok": True, "dry_run": True, "plan": plan}, ensure_ascii=False))
@@ -252,19 +268,52 @@ def cmd_check(a):
         rows.append({"night": e["night"], "videoId": e["videoId"], "publishAt": e.get("publishAt"),
                      "live_privacy": i.get("privacy"), "live_publishAt": i.get("publishAt"),
                      "processing": i.get("processingStatus"), "ok": i.get("privacy") == "private" and i.get("publishAt") == e.get("publishAt")})
-    today = datetime.now(CAIRO).date()
-    taken = taken_days(reg)
-    tomorrow = (today + timedelta(days=1)).isoformat()
-    gaps = []
-    d = today + timedelta(days=1)
-    for _ in range(10):
-        if d.isoformat() not in taken:
-            gaps.append(d.isoformat())
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(CAIRO).date()
+    taken = taken_slots(reg)
+    grid = {}
+    d = today
+    for _ in range(4):
+        grid[d.isoformat()] = {hhmm: (slot_utc(d, hhmm) in taken) for hhmm in SLOTS}
         d += timedelta(days=1)
-    out = {"today_cairo": today.isoformat(), "episodes": rows, "next_free": next_free_day(reg).isoformat(),
-           "tomorrow_slot_filled": tomorrow in taken, "empty_slots_next_10_days": gaps,
-           "queue_empty": not any(r["ok"] for r in rows)}
+    nd, nslot, niso = next_free_slot(reg, now)
+    upcoming = [e for e in reg.get("episodes", []) if e.get("publishAt", "") > now.strftime("%Y-%m-%dT%H:%M:%SZ")]
+    out = {"now_cairo": now.astimezone(CAIRO).strftime("%Y-%m-%dT%H:%M:%S"), "episodes": rows,
+           "next_free": f"{nd} {nslot}" if nd else None, "slots": grid,
+           "upcoming_count": len(upcoming),
+           "queue_empty": len(upcoming) == 0}
     print(json.dumps(out, ensure_ascii=False, indent=1))
+
+
+def cmd_reschedule(a):
+    reg = load_registry()
+    ep = next((e for e in reg["episodes"] if e["videoId"] == a.video_id), None)
+    if not ep:
+        die("الفيديو مش في السجل", video_id=a.video_id)
+    day = datetime.strptime(a.date, "%Y-%m-%d").date()
+    if not a.slot:
+        die("مطلوب --slot")
+    publish_at = slot_utc(day, a.slot)
+    if publish_at in taken_slots(reg) and publish_at != ep.get("publishAt"):
+        die("الخانة محجوزة لحلقة تانية", publishAt=publish_at)
+    st, body = http(f"{WORKER}/api/queue/yt-status", method="POST", timeout=120,
+                    headers={"Content-Type": "application/json", "x-confirm-video-id": a.video_id,
+                             "x-allow-reschedule": "1"},
+                    data=json.dumps({"videoId": a.video_id, "publishAt": publish_at}).encode())
+    res = json.loads(body) if body[:1] == b"{" else {}
+    if st != 200 or not res.get("ok"):
+        die("إعادة الجدولة فشلت", http=st, body=body[:400].decode("utf-8", "replace"))
+    old = ep.get("publishAt")
+    ep["publishAt"] = publish_at
+    ep.setdefault("moves", []).append({"from": old, "to": publish_at,
+                                       "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    reg["episodes"].sort(key=lambda e: e["publishAt"])
+    save_registry(reg)
+    git(ROOT, "add", "queue/alf-layla/queue.json", check=False)
+    git(ROOT, "commit", "-q", "-m", f"queue/alf-layla: night {ep['night']} moved {old} -> {publish_at}", check=False)
+    git(ROOT, "push", "-q", "origin", "main", check=False)
+    print(json.dumps({"ok": True, "video_id": a.video_id, "night": ep["night"], "from": old, "to": publish_at,
+                      "worker": res}, ensure_ascii=False))
 
 
 def main():
@@ -276,6 +325,7 @@ def main():
     pub.add_argument("--metadata", required=True)
     pub.add_argument("--night", type=int)
     pub.add_argument("--date")
+    pub.add_argument("--slot")
     pub.add_argument("--archive", action="store_true")
     pub.add_argument("--dry-run", action="store_true")
     chk = sub.add_parser("check")
