@@ -395,6 +395,10 @@ function parseTags(raw) {
   const desc = decodeURIComponent(String(request.headers.get("x-description") || "")).slice(0, 800);
   try {
    const id = await publishStagedReel(env, vid, desc);
+   const num = Number(request.headers.get("x-number") || 0);
+   if (Number.isInteger(num) && num > 0) {
+    await env.DB.prepare("UPDATE video_receipts SET status='ok',remote_id=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform='facebook'").bind(id, num).run().catch(() => {});
+   }
    return json({ ok: true, video_id: id, url: "https://www.facebook.com/reel/" + id });
   } catch (e) {
    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
