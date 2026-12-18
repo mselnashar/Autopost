@@ -27,9 +27,18 @@ async function stageVideo(env, origin, bytes) {
  return { key, url: origin + "/media/" + key };
 }
 
+/* رفع صورة كوفر على R2 وتقديمها على رابط عام (إنستجرام بياخد cover_url) */
+async function stageImage(env, origin, bytes, ext) {
+ if (!env.MEDIA) throw Error("تخزين R2 غير مفعّل (ربط MEDIA غير موجود)");
+ const e = ext === "png" ? "png" : "jpg";
+ const key = "cover-" + crypto.randomUUID() + "." + e;
+ await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: e === "png" ? "image/png" : "image/jpeg" } });
+ return { key, url: origin + "/media/" + key };
+}
+
 /* تقديم الفيديو من الرابط العام (تجلبه خوادم إنستغرام) */
 async function serveMedia(env, key) {
- if (!env.MEDIA || !/^(reel-[0-9a-f-]+\.mp4|card-[0-9a-f-]+\.png|logo-[0-9a-f-]+\.png|gen-[0-9a-f-]+\.jpg)$/.test(key)) {
+ if (!env.MEDIA || !/^(reel-[0-9a-f-]+\.mp4|cover-[0-9a-f-]+\.(jpg|png)|card-[0-9a-f-]+\.png|logo-[0-9a-f-]+\.png|gen-[0-9a-f-]+\.jpg)$/.test(key)) {
   return new Response("Not Found", { status: 404 });
  }
 
@@ -57,4 +66,4 @@ async function deleteMedia(env, key) {
  }
 }
 
-export { stageVideo, serveMedia, deleteMedia };
+export { stageVideo, stageImage, serveMedia, deleteMedia };

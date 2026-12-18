@@ -4,14 +4,14 @@
  *   GET  /api/queue/receipts  (?number= اختياري)
  * كل منصة لها صف في video_receipts: started | ok | failed. صف started بلا نتيجة = غير مؤكد، لا يُعاد النشر تلقائيًا. */
 import { json, MAX_REEL_BYTES, GRAPH_VERSION, pageId, stripMd, topicFromContent } from "./config.js";
-import { publishReel, fbPermalink } from "./facebook.js";
+import { publishReel, publishStagedReel, fbPermalink } from "./facebook.js";
 import { publishVideoToYouTube, publishVideoToInstagram } from "./video.js";
 import { platformEnabled } from "./platforms.js";
 import { getGoogleToken, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { generateArticle, generateAutoContent } from "./generation.js";
 import { findTopicImage, findWorkingImage } from "./images.js";
 import { getSetting } from "./video.js";
-import { stageVideo, deleteMedia } from "./media.js";
+import { stageVideo, stageImage, deleteMedia } from "./media.js";
 import { ensureAutoSchema } from "./db.js";
 import { notify, notifyChannel } from "./notify.js";
 
@@ -28,32 +28,34 @@ async function ensureReceipts(DB) {
  await DB.prepare(
   `CREATE TABLE IF NOT EXISTS ig_retries (
    number INTEGER PRIMARY KEY, media_key TEXT, media_url TEXT, description TEXT,
-   attempts INTEGER DEFAULT 0, next_at DATETIME, status TEXT DEFAULT 'pending', last_error TEXT)`
+   attempts INTEGER DEFAULT 0, next_at DATETIME, status TEXT DEFAULT 'pending', last_error TEXT, cover_url TEXT)`
  ).run();
+ try { await DB.prepare("ALTER TABLE ig_retries ADD COLUMN cover_url TEXT").run(); } catch (e) {}
  ready = true;
 }
 
 /* إعادة محاولة نشر إنستجرام لوحده: الفيديو بيفضل في R2، والكرون كل ١٠ دقايق بيعيد المحاولة
    (٣ محاولات متباعدة: +١٠ و+٢٠ دقيقة بعد الأولى). لو نجحت بيتحدّث الإيصال، ولو فشلت الثلاثة بيوصل إشعار. */
-async function queueIgRetry(env, number, staged, description, error) {
+async function queueIgRetry(env, number, staged, description, error, coverUrl) {
  await env.DB.prepare(
-  `INSERT INTO ig_retries (number, media_key, media_url, description, attempts, next_at, status, last_error)
-   VALUES (?,?,?,?,0, datetime('now','+10 minutes'), 'pending', ?)
+  `INSERT INTO ig_retries (number, media_key, media_url, description, attempts, next_at, status, last_error, cover_url)
+   VALUES (?,?,?,?,0, datetime('now','+10 minutes'), 'pending', ?, ?)
    ON CONFLICT(number) DO UPDATE SET media_key=excluded.media_key, media_url=excluded.media_url,
-   description=excluded.description, next_at=excluded.next_at, status='pending', last_error=excluded.last_error`
- ).bind(number, staged.key, staged.url, description, String(error || '').slice(0, 300)).run();
+   description=excluded.description, next_at=excluded.next_at, status='pending', last_error=excluded.last_error,
+   cover_url=excluded.cover_url`
+ ).bind(number, staged.key, staged.url, description, String(error || '').slice(0, 300), coverUrl || null).run();
 }
 
 export async function processIgRetries(env) {
  await ensureReceipts(env.DB);
  const due = (await env.DB.prepare(
-  `SELECT number, media_key, media_url, description, attempts FROM ig_retries
+  `SELECT number, media_key, media_url, description, attempts, cover_url FROM ig_retries
    WHERE status='pending' AND next_at <= datetime('now') ORDER BY next_at LIMIT 3`
  ).all()).results || [];
 
  for (const row of due) {
   try {
-   const id = await publishVideoToInstagram(env, row.media_url, row.description || "");
+   const id = await publishVideoToInstagram(env, row.media_url, row.description || "", row.cover_url || "");
    await env.DB.prepare("UPDATE ig_retries SET status='done', last_error=NULL WHERE number=?").bind(row.number).run();
    await env.DB.prepare("UPDATE video_receipts SET status='ok', remote_id=?, error=NULL, updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform='instagram'").bind(String(id), row.number).run();
    await deleteMedia(env, row.media_key).catch(() => {});
@@ -381,6 +383,34 @@ function parseTags(raw) {
     id: x.id, title: x.snippet?.title, description: x.snippet?.description, tags: x.snippet?.tags || [],
     categoryId: x.snippet?.categoryId, publishedAt: x.snippet?.publishedAt,
     views: Number(x.statistics?.viewCount || 0), likes: Number(x.statistics?.likeCount || 0) })) });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ /* نشر مسودة ريل جاهزة: POST /api/queue/fb-reel-publish (x-video-id) */
+ if (url.pathname === "/api/queue/fb-reel-publish" && request.method === "POST") {
+  const vid = String(request.headers.get("x-video-id") || "").trim();
+  if (!/^[0-9]+$/.test(vid)) return json({ ok: false, error: "x-video-id مطلوب" }, 400);
+  const desc = decodeURIComponent(String(request.headers.get("x-description") || "")).slice(0, 800);
+  try {
+   const id = await publishStagedReel(env, vid, desc);
+   return json({ ok: true, video_id: id, url: "https://www.facebook.com/reel/" + id });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ /* كوفر الريلز: POST /api/queue/cover — الجسم صورة JPEG/PNG، بيرجّع رابط عام */
+ if (url.pathname === "/api/queue/cover" && request.method === "POST") {
+  const mime = String(request.headers.get("content-type") || "image/jpeg").split(";")[0];
+  const bytes = await request.arrayBuffer();
+  if (!bytes.byteLength) return json({ ok: false, error: "صورة فاضية" }, 400);
+  if (bytes.byteLength > 8388608) return json({ ok: false, error: "الصورة أكبر من 8MB" }, 400);
+  if (!/^image\/(jpeg|png)$/.test(mime)) return json({ ok: false, error: "لازم JPEG أو PNG" }, 400);
+  try {
+   const staged = await stageImage(env, url.origin, bytes, mime === "image/png" ? "png" : "jpg");
+   return json({ ok: true, key: staged.key, url: staged.url });
   } catch (e) {
    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
   }
@@ -1161,9 +1191,16 @@ function parseTags(raw) {
    const d = await r.json().catch(() => ({}));
    return json({ ok: !!d.success, deleted: d.success === true, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
   }
-  const r = await fetch(`https://graph.facebook.com/v21.0/${fid}?fields=id,description,created_time,length,permalink_url,source&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
+  const r = await fetch(`https://graph.facebook.com/v21.0/${fid}?fields=id,description,created_time,length,permalink_url,status,thumbnails{uri,is_preferred,width,height}&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
   const d = await r.json().catch(() => ({}));
-  return json({ ok: !d.error, video: d.error ? undefined : { id: d.id, description: String(d.description || "").slice(0, 120), created_time: d.created_time, length: d.length, permalink_url: d.permalink_url, source: d.source }, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
+  const th = (d.thumbnails && d.thumbnails.data) || [];
+  let pub = null;
+  try {
+   const pr = await fetch(`https://graph.facebook.com/v21.0/${fid}?fields=is_published,unpublished_content_type&access_token=${encodeURIComponent(env.PAGE_ACCESS_TOKEN)}`);
+   const pd = await pr.json();
+   pub = pd.error ? { error: String(pd.error.message || "").slice(0, 160) } : { is_published: pd.is_published, unpublished_content_type: pd.unpublished_content_type };
+  } catch (e) { pub = { error: String(e.message || e).slice(0, 160) }; }
+  return json({ ok: !d.error, video: d.error ? undefined : { id: d.id, description: String(d.description || "").slice(0, 120), created_time: d.created_time, length: d.length, permalink_url: d.permalink_url, status: d.status && d.status.video_status, preferred_thumb: (th.find(x => x.is_preferred) || {}).uri, thumbs: th.map(x => ({ uri: x.uri, is_preferred: !!x.is_preferred, w: x.width, h: x.height })) }, pub, error: d.error ? String(d.error.message || "").slice(0, 200) : undefined });
  }
 
  if (url.pathname === "/api/queue/fb-about" && (request.method === "GET" || request.method === "POST")) {
@@ -1193,6 +1230,9 @@ function parseTags(raw) {
  try { description = decodeURIComponent(request.headers.get("x-description") || ""); } catch (e) {}
  description = description.slice(0, 800);
  const title = description.split("\n")[0].trim() || "أقوال";
+ const coverUrl = String(request.headers.get("x-cover-url") || "").trim();
+ const coverKey = String(request.headers.get("x-cover-key") || "").trim();
+ const stageOnly = String(request.headers.get("x-stage") || "") === "1";
  let pubTagsRaw = "";
  try { pubTagsRaw = decodeURIComponent(request.headers.get("x-tags") || ""); } catch (e) { pubTagsRaw = String(request.headers.get("x-tags") || ""); }
  const pubTags = parseTags(pubTagsRaw);
@@ -1226,18 +1266,26 @@ function parseTags(raw) {
   }
  };
 
- if (want("facebook")) await run("facebook", () => publishReel(env, bytes, description));
+ if (want("facebook")) await run("facebook", async () => {
+  const r = await publishReel(env, bytes, description, coverUrl, { stageOnly, coverKey });
+  if (r && r.staged) {
+   out.facebook = { status: "staged", id: r.video_id, thumb_uri: r.thumb_uri };
+   await env.DB.prepare("UPDATE video_receipts SET status='staged',remote_id=?,updated_at=CURRENT_TIMESTAMP WHERE number=? AND platform='facebook'").bind(r.video_id, number).run().catch(() => {});
+   return r.video_id;
+  }
+  return r;
+ });
 
  if (want("instagram") && await platformEnabled(env, "instagram") && existing.instagram?.status !== "ok") {
   let staged = null;
   await run("instagram", async () => {
    if (!env.MEDIA) throw Error("تخزين R2 غير مفعّل");
    staged = await stageVideo(env, url.origin, bytes);
-   return await publishVideoToInstagram(env, staged.url, description);
+   return await publishVideoToInstagram(env, staged.url, description, coverUrl);
   });
   if (staged) {
    /* فشل → الفيديو بيفضل متخزّن لحد ما إعادة المحاولة التلقائية تخلص */
-   if (out.instagram?.status === "failed") await queueIgRetry(env, number, staged, description, out.instagram.error).catch(e => console.log("ig retry queue:", e.message));
+   if (out.instagram?.status === "failed") await queueIgRetry(env, number, staged, description, out.instagram.error, coverUrl).catch(e => console.log("ig retry queue:", e.message));
    else await deleteMedia(env, staged.key).catch(() => {});
   }
  }

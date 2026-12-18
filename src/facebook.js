@@ -199,7 +199,8 @@ async function publishStoryFromUrl(env, imageUrl) {
  return publishStoryBlob(env, blob);
 }
 
-async function publishReel(env, bytes, description) {
+async function publishReel(env, bytes, description, coverUrl, opts) {
+ const stageOnly = !!(opts && opts.stageOnly);
  if (!env.PAGE_ACCESS_TOKEN) throw Error("PAGE_ACCESS_TOKEN غير مضبوط");
 
  const token = env.PAGE_ACCESS_TOKEN;
@@ -235,8 +236,55 @@ async function publishReel(env, bytes, description) {
   throw Error(ud.debug_info?.message || ud.error?.message || "فشل رفع الفيديو");
  }
 
- /* 3) النشر */
+ /* 3) الإنهاء: لو فيه كوفر معتمد بنعمل الريل مسودة الأول — ممنوع ريل Public من غير كوفر */
+ const wantCover = !!coverUrl;
  const fin = await fetch(base, {
+  method: "POST",
+  body: new URLSearchParams({
+   upload_phase: "finish",
+   video_id: sd.video_id,
+   video_state: wantCover ? "DRAFT" : "PUBLISHED",
+   description,
+   access_token: token
+  })
+ });
+ const fd = await fin.json().catch(() => ({}));
+
+ if (!fin.ok || fd.success === false) {
+  throw Error((wantCover ? "تعذر إنشاء مسودة الريل: " : "فشل نشر الريلز: ") + (fd.error?.message || fin.status));
+ }
+
+ if (!wantCover) return sd.video_id;
+
+ /* 4) تركيب الكوفر على المسودة والتحقق منه قبل النشر */
+ let blob;
+ if (opts && opts.coverKey) {
+  const obj = env.MEDIA ? await env.MEDIA.get(opts.coverKey) : null;
+  if (!obj) throw Error("الكوفر مش موجود في التخزين: " + opts.coverKey);
+  blob = new Blob([await obj.arrayBuffer()], { type: obj.httpMetadata?.contentType || "image/jpeg" });
+ } else {
+  const img = await fetch(coverUrl);
+  if (!img.ok) throw Error("تعذر تحميل الكوفر: HTTP " + img.status);
+  blob = await img.blob();
+ }
+ const form = new FormData();
+ form.append("source", blob, "cover.jpg");
+ form.append("is_preferred", "true");
+ form.append("access_token", token);
+ const tr = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${sd.video_id}/thumbnails`, { method: "POST", body: form });
+ const td = await tr.json().catch(() => ({}));
+ if (!tr.ok || td.error) throw Error("تركيب الكوفر فشل: " + (td.error?.message || tr.status));
+
+ const vr = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${sd.video_id}/thumbnails?fields=uri,is_preferred&access_token=${token}`);
+ const vd = await vr.json().catch(() => ({}));
+ const thumbs = vd.data || [];
+ const pref = thumbs.find(x => x.is_preferred);
+ if (!pref || !pref.uri) throw Error("الكوفر ما اتأكدش على المسودة (مفيش صورة مفضّلة)");
+
+ if (stageOnly) return { staged: true, video_id: sd.video_id, thumb_uri: pref.uri };
+
+ /* 5) النشر بعد ما الكوفر اتأكد */
+ const pub = await fetch(base, {
   method: "POST",
   body: new URLSearchParams({
    upload_phase: "finish",
@@ -246,13 +294,25 @@ async function publishReel(env, bytes, description) {
    access_token: token
   })
  });
- const fd = await fin.json();
-
- if (!fin.ok || fd.success === false) {
-  throw Error(fd.error?.message || "فشل نشر الريلز");
+ const pd = await pub.json().catch(() => ({}));
+ if (!pub.ok || pd.success === false) {
+  throw Error("الكوفر مركّب بس النشر فشل: " + (pd.error?.message || pub.status));
  }
 
  return sd.video_id;
 }
 
-export { fbPermalink, uploadPhoto, publishPhotoToFacebook, publishToFacebook, publishPost, autoStoryEnabled, publishStoryBlob, publishStoryFromUrl, publishReel };
+/* نشر مسودة ريل اتجهزت بكوفره: النشر خطوة واحدة بعد ما الكوفر اتأكد */
+async function publishStagedReel(env, videoId, description) {
+ if (!env.PAGE_ACCESS_TOKEN) throw Error("PAGE_ACCESS_TOKEN غير مضبوط");
+ const token = env.PAGE_ACCESS_TOKEN;
+ const base = `https://graph.facebook.com/${GRAPH_VERSION}/${pageId(env)}/video_reels`;
+ const body = { upload_phase: "finish", video_id: videoId, video_state: "PUBLISHED", access_token: token };
+ if (description) body.description = description;
+ const r = await fetch(base, { method: "POST", body: new URLSearchParams(body) });
+ const d = await r.json().catch(() => ({}));
+ if (!r.ok || d.success === false) throw Error("نشر المسودة فشل: " + (d.error?.message || r.status));
+ return videoId;
+}
+
+export { fbPermalink, uploadPhoto, publishPhotoToFacebook, publishToFacebook, publishPost, autoStoryEnabled, publishStoryBlob, publishStoryFromUrl, publishReel, publishStagedReel };

@@ -235,7 +235,7 @@ async function igBusinessId(env) {
  return id;
 }
 
-async function publishVideoToInstagram(env, videoUrl, caption) {
+async function publishVideoToInstagram(env, videoUrl, caption, coverUrl) {
  const { base, token, id: ig } = await igContext(env);
 
  /* 1) إنشاء حاوية الريلز */
@@ -246,6 +246,7 @@ async function publishVideoToInstagram(env, videoUrl, caption) {
    video_url: videoUrl,
    caption: truncate(caption, 2100),
    share_to_feed: "true",
+   ...(coverUrl ? { cover_url: coverUrl } : {}),
    access_token: token
   })
  });
