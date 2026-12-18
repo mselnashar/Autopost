@@ -284,6 +284,62 @@ function parseTags(raw) {
   }
  }
 
+ /* قائمة فيديوهات صفحة أقوال (تشخيص): GET /api/queue/fb-videos?limit=100 */
+ if (url.pathname === "/api/queue/fb-videos" && request.method === "GET") {
+  if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "PAGE_ACCESS_TOKEN غير مضبوط" }, 500);
+  const token = env.PAGE_ACCESS_TOKEN;
+  const page = pageId(env);
+  const lim = Math.min(Number(url.searchParams.get("limit") || 100), 200);
+  const out = [];
+  for (const ep of ["videos", "video_reels"]) {
+   const u = `https://graph.facebook.com/${GRAPH_VERSION}/${page}/${ep}?fields=id,title,description,created_time&limit=${lim}&access_token=${token}`;
+   const d = await fetch(u).then(r => r.json()).catch(() => ({}));
+   for (const v of (d.data || [])) out.push({ id: v.id, kind: ep, created: v.created_time,
+    text: (String(v.title || "") + " | " + String(v.description || "")).replace(/\s+/g, " ").slice(0, 160) });
+  }
+  return json({ ok: true, count: out.length, items: out });
+ }
+
+ /* مصغرة فيديو على صفحة أقوال: POST /api/queue/fb-thumb
+    x-match = جزء من عنوان/وصف الفيديو، الجسم = صورة JPEG */
+ if (url.pathname === "/api/queue/fb-thumb" && request.method === "POST") {
+  let match = "";
+  try { match = decodeURIComponent(request.headers.get("x-match") || ""); } catch (e) { match = String(request.headers.get("x-match") || ""); }
+  const bytes = await request.arrayBuffer();
+  if (!bytes.byteLength) return json({ ok: false, error: "صورة فاضية" }, 400);
+  if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "PAGE_ACCESS_TOKEN غير مضبوط" }, 500);
+  const token = env.PAGE_ACCESS_TOKEN;
+  const page = pageId(env);
+  const norm = s => String(s || "").replace(/\s+/g, " ").trim();
+  const directId = String(request.headers.get("x-video-id") || "").trim();
+  let hits = [];
+  if (directId) hits = [{ id: directId, kind: "direct", title: "", created: "" }];
+  try {
+   for (const ep of ["videos", "video_reels"]) {
+    const u = `https://graph.facebook.com/${GRAPH_VERSION}/${page}/${ep}?fields=id,title,description,created_time&limit=100&access_token=${token}`;
+    const d = await fetch(u).then(r => r.json()).catch(() => ({}));
+    for (const v of (d.data || [])) {
+     const txt = norm(v.title) + " " + norm(v.description);
+     if (match && txt.includes(match)) hits.push({ id: v.id, kind: ep, title: norm(v.title).slice(0, 60), created: v.created_time });
+    }
+   }
+  } catch (e) {
+   if (!directId) return json({ ok: false, error: "list: " + String(e.message || e).slice(0, 200) }, 502);
+  }
+  if (!hits.length) return json({ ok: false, error: "مش لاقي فيديو مطابق على الصفحة", match }, 404);
+  const out = [];
+  for (const h of hits.slice(0, 3)) {
+   const form = new FormData();
+   form.append("source", new Blob([bytes], { type: "image/jpeg" }), "thumb.jpg");
+   form.append("is_preferred", "true");
+   form.append("access_token", token);
+   const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${h.id}/thumbnails`, { method: "POST", body: form });
+   const d = await r.json().catch(() => ({}));
+   out.push({ id: h.id, kind: h.kind, title: h.title, ok: r.ok && !d.error, http: r.status, error: d.error?.message });
+  }
+  return json({ ok: out.some(x => x.ok), tried: out.length, results: out });
+ }
+
  /* شيل فيديو من قائمة: POST /api/queue/yt-playlist-remove {playlistId, videoId} */
  if (url.pathname === "/api/queue/yt-playlist-remove" && request.method === "POST") {
   let b = {};
