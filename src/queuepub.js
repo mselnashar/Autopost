@@ -284,6 +284,30 @@ function parseTags(raw) {
   }
  }
 
+ /* شيل فيديو من قائمة: POST /api/queue/yt-playlist-remove {playlistId, videoId} */
+ if (url.pathname === "/api/queue/yt-playlist-remove" && request.method === "POST") {
+  let b = {};
+  try { b = await request.json(); } catch (e) {}
+  let slot = String(b.slot || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  if (!b.playlistId || !b.videoId) return json({ ok: false, error: "playlistId و videoId مطلوبين" }, 400);
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const lr = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=id&playlistId=" +
+    encodeURIComponent(b.playlistId) + "&videoId=" + encodeURIComponent(b.videoId), { headers: { Authorization: "Bearer " + token } });
+   const ld = await lr.json().catch(() => ({}));
+   const item = (ld.items || [])[0];
+   if (!item) return json({ ok: true, note: "الفيديو مش في القائمة", playlist: b.playlistId, video: b.videoId });
+   const r = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?id=" + encodeURIComponent(item.id),
+    { method: "DELETE", headers: { Authorization: "Bearer " + token } });
+   if (r.status === 204) return json({ ok: true, removed: b.videoId, playlist: b.playlistId });
+   return json({ ok: false, http: r.status, error: (await r.text()).slice(0, 200) }, 502);
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* قراءة فيديوهات (نسخة احتياطية للميتاداتا): GET /api/queue/yt-videos?ids=a,b,c */
  if (url.pathname === "/api/queue/yt-videos" && request.method === "GET") {
   const ids = String(url.searchParams.get("ids") || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 50);
