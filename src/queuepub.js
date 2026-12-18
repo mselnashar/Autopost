@@ -372,6 +372,35 @@ function parseTags(raw) {
   }
  }
 
+ /* قراءة حالة فيديوهات كاملة (خصوصية/معالجة/صور مصغّرة): GET /api/queue/yt-info?ids=a,b */
+ if (url.pathname === "/api/queue/yt-info" && request.method === "GET") {
+  const ids = String(url.searchParams.get("ids") || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 50);
+  if (!ids.length) return json({ ok: false, error: "ids مطلوب" }, 400);
+  let slot = String(url.searchParams.get("slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status,contentDetails,processingDetails&id=" + encodeURIComponent(ids.join(",")), { headers: { Authorization: "Bearer " + token } });
+   const d = await r.json().catch(() => ({}));
+   if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message }, 502);
+   return json({ ok: true, items: (d.items || []).map(x => ({
+    id: x.id, title: x.snippet?.title, publishedAt: x.snippet?.publishedAt,
+    privacy: x.status?.privacyStatus, uploadStatus: x.status?.uploadStatus,
+    publishAt: x.status?.publishAt || null, rejectionReason: x.status?.rejectionReason || null,
+    failureReason: x.status?.failureReason || null, license: x.status?.license,
+    embeddable: x.status?.embeddable, madeForKids: x.status?.madeForKids,
+    duration: x.contentDetails?.duration, licensedContent: x.contentDetails?.licensedContent,
+    processingStatus: x.processingDetails?.processingStatus || null,
+    processingProgress: x.processingDetails?.processingProgress || null,
+    regionRestriction: x.contentDetails?.regionRestriction || null,
+    thumbnails: Object.fromEntries(Object.entries(x.snippet?.thumbnails || {}).map(([k, v]) => [k, { url: v.url, w: v.width, h: v.height }]))
+   })) });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* قراءة فيديوهات (نسخة احتياطية للميتاداتا): GET /api/queue/yt-videos?ids=a,b,c */
  if (url.pathname === "/api/queue/yt-videos" && request.method === "GET") {
   const ids = String(url.searchParams.get("ids") || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 50);
