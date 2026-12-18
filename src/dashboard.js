@@ -491,7 +491,7 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 </div>
 </main>
 <!-- مثبّت على إصدار v1.2.0: عند تعديل app.js أنشئ وسم إصدار جديداً وحدّث الرابط هنا -->
-<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.0.9/app.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/mselnashar/Autopost@v2.1.0/app.js" defer></script>
 <script>
 document.body.classList.add("locked");
 var KEY_STORE="aqwal_admin_key";
