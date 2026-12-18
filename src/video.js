@@ -70,7 +70,7 @@ async function ytAccessToken(env, slot = "") {
 }
 
 /* نشر شورت: العنوان + #Shorts في الوصف، الفيديو عمودي فيُصنّف تلقائياً */
-async function publishVideoToYouTube(env, bytes, title, description) {
+async function publishVideoToYouTube(env, bytes, title, description, tags) {
  if (!ytConfigured(env)) throw Error("يوتيوب غير مضبوط (YT_CLIENT_ID / YT_CLIENT_SECRET)");
 
  const token = await ytAccessToken(env);
@@ -91,7 +91,9 @@ async function publishVideoToYouTube(env, bytes, title, description) {
     snippet: {
      title: truncate(title || "أقوال", 100),
      description: desc,
-     categoryId: "22"
+     categoryId: "27",
+     defaultLanguage: "ar",
+     ...(Array.isArray(tags) && tags.length ? { tags: tags.slice(0, 30) } : {})
     },
     status: { privacyStatus: "public", selfDeclaredMadeForKids: false }
    })

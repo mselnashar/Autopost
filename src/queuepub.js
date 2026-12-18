@@ -173,12 +173,148 @@ export async function handleQueue(request, env, url) {
  }
 
  /* رفع فيديو لقناة محددة (خانة توكن): x-slot, x-title, x-description, الجسم = mp4 */
+/* تاجات يوتيوب: JSON أو مفصولة بفواصل، بحد ٥٠٠ حرف إجمالي (حد يوتيوب) */
+function parseTags(raw) {
+ let arr = [];
+ const s = String(raw || "").trim();
+ if (!s) return arr;
+ try { const j = JSON.parse(s); if (Array.isArray(j)) arr = j; } catch (e) { arr = s.split(","); }
+ const out = [];
+ let total = 0;
+ for (let x of arr) {
+  const tag = String(x || "").trim().replace(/\s+/g, " ").slice(0, 60);
+  if (!tag) continue;
+  if (total + tag.length + 1 > 500) break;
+  total += tag.length + 1;
+  out.push(tag);
+ }
+ return out.slice(0, 30);
+}
+
+ /* ميتاداتا فيديو موجود: POST /api/queue/yt-meta  {videoId, title, description, tags, categoryId, slot} */
+ if (url.pathname === "/api/queue/yt-meta" && request.method === "POST") {
+  let b = {};
+  try { b = await request.json(); } catch (e) {}
+  const vid = String(b.videoId || "").trim();
+  if (!/^[A-Za-z0-9_-]{6,20}$/.test(vid)) return json({ ok: false, error: "videoId غير صحيح" }, 400);
+  let slot = String(b.slot || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  const tags = Array.isArray(b.tags) ? parseTags(JSON.stringify(b.tags)) : parseTags(b.tags || "");
+  const snippet = {};
+  if (b.title) snippet.title = String(b.title).slice(0, 100);
+  if (b.description != null) snippet.description = String(b.description).slice(0, 4900);
+  if (tags.length) snippet.tags = tags;
+  if (b.categoryId) snippet.categoryId = String(b.categoryId);
+  if (!Object.keys(snippet).length) return json({ ok: false, error: "مفيش تغيير" }, 400);
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet", {
+    method: "PUT",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ id: vid, snippet })
+   });
+   const d = await r.json().catch(() => ({}));
+   if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message || "فشل التحديث" }, 502);
+   return json({ ok: true, video_id: vid, title: d.snippet?.title, tags: d.snippet?.tags || [] });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ /* قوائم التشغيل: GET للقراءة، POST للإنشاء، POST /yt-playlist-add للإضافة */
+ if (url.pathname === "/api/queue/yt-playlists" && request.method === "GET") {
+  let slot = String(url.searchParams.get("slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const r = await fetch("https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50", {
+    headers: { Authorization: "Bearer " + token } });
+   const d = await r.json().catch(() => ({}));
+   if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message }, 502);
+   return json({ ok: true, items: (d.items || []).map(x => ({ id: x.id, title: x.snippet?.title, count: x.contentDetails?.itemCount })) });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ if (url.pathname === "/api/queue/yt-playlist" && request.method === "POST") {
+  let b = {};
+  try { b = await request.json(); } catch (e) {}
+  let slot = String(b.slot || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  if (!b.title) return json({ ok: false, error: "title مطلوب" }, 400);
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const r = await fetch("https://www.googleapis.com/youtube/v3/playlists?part=snippet,status", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ snippet: { title: String(b.title).slice(0, 150), description: String(b.description || "").slice(0, 5000) },
+                           status: { privacyStatus: b.privacyStatus || "public" } })
+   });
+   const d = await r.json().catch(() => ({}));
+   if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message || "فشل إنشاء القائمة" }, 502);
+   return json({ ok: true, id: d.id, title: d.snippet?.title });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ if (url.pathname === "/api/queue/yt-playlist-add" && request.method === "POST") {
+  let b = {};
+  try { b = await request.json(); } catch (e) {}
+  let slot = String(b.slot || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  if (!b.playlistId || !b.videoId) return json({ ok: false, error: "playlistId و videoId مطلوبين" }, 400);
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const r = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ snippet: { playlistId: b.playlistId, resourceId: { kind: "youtube#video", videoId: b.videoId } } })
+   });
+   const d = await r.json().catch(() => ({}));
+   if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message || "فشلت الإضافة" }, 502);
+   return json({ ok: true, item: d.id, playlist: b.playlistId, video: b.videoId });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
+ /* قراءة فيديوهات (نسخة احتياطية للميتاداتا): GET /api/queue/yt-videos?ids=a,b,c */
+ if (url.pathname === "/api/queue/yt-videos" && request.method === "GET") {
+  const ids = String(url.searchParams.get("ids") || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 50);
+  if (!ids.length) return json({ ok: false, error: "ids مطلوب" }, 400);
+  let slot = String(url.searchParams.get("slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=" + encodeURIComponent(ids.join(",")), {
+    headers: { Authorization: "Bearer " + token } });
+   const d = await r.json().catch(() => ({}));
+   if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message }, 502);
+   return json({ ok: true, items: (d.items || []).map(x => ({
+    id: x.id, title: x.snippet?.title, description: x.snippet?.description, tags: x.snippet?.tags || [],
+    categoryId: x.snippet?.categoryId, publishedAt: x.snippet?.publishedAt,
+    views: Number(x.statistics?.viewCount || 0), likes: Number(x.statistics?.likeCount || 0) })) });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  if (url.pathname === "/api/queue/yt-upload" && request.method === "POST") {
   let slot = String(request.headers.get("x-slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
   if (slot === "main") slot = "";
   let title = "", description = "";
   try { title = decodeURIComponent(request.headers.get("x-title") || ""); } catch (e) {}
   try { description = decodeURIComponent(request.headers.get("x-description") || ""); } catch (e) {}
+  let tagsRaw = "";
+  try { tagsRaw = decodeURIComponent(request.headers.get("x-tags") || ""); } catch (e) { tagsRaw = String(request.headers.get("x-tags") || ""); }
+  const tags = parseTags(tagsRaw);
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength) return json({ ok: false, error: "ملف فاضي" }, 400);
   if (!title) return json({ ok: false, error: "x-title مطلوب" }, 400);
@@ -186,7 +322,8 @@ export async function handleQueue(request, env, url) {
    const { ytAccessToken } = await import("./video.js");
    const token = await ytAccessToken(env, slot);
    const meta = {
-    snippet: { title: title.slice(0, 100), description: description.slice(0, 4900), categoryId: "27", defaultLanguage: "ar" },
+    snippet: { title: title.slice(0, 100), description: description.slice(0, 4900), categoryId: "27", defaultLanguage: "ar",
+               ...(tags.length ? { tags } : {}) },
     status: { privacyStatus: "public", selfDeclaredMadeForKids: false }
    };
    const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
@@ -976,6 +1113,9 @@ export async function handleQueue(request, env, url) {
  try { description = decodeURIComponent(request.headers.get("x-description") || ""); } catch (e) {}
  description = description.slice(0, 800);
  const title = description.split("\n")[0].trim() || "أقوال";
+ let pubTagsRaw = "";
+ try { pubTagsRaw = decodeURIComponent(request.headers.get("x-tags") || ""); } catch (e) { pubTagsRaw = String(request.headers.get("x-tags") || ""); }
+ const pubTags = parseTags(pubTagsRaw);
 
  const bytes = await request.arrayBuffer();
  if (!bytes.byteLength || bytes.byteLength > MAX_REEL_BYTES) return json({ ok: false, error: "حجم الفيديو غير صالح" }, 400);
@@ -1023,7 +1163,7 @@ export async function handleQueue(request, env, url) {
  }
 
  if (want("youtube") && await platformEnabled(env, "youtube")) {
-  await run("youtube", () => publishVideoToYouTube(env, bytes, title, description));
+  await run("youtube", () => publishVideoToYouTube(env, bytes, title, description, pubTags));
  }
 
  try {
