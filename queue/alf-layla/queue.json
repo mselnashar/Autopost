@@ -61,7 +61,11 @@
      ]
     }
    },
-   "archived": null,
+   "archived": {
+    "ok": true,
+    "path": "pilot/alf-layla/ep03-v2-master",
+    "commit": null
+   },
    "at": "2026-12-18T23:29:00Z",
    "moves": [
     {
