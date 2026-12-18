@@ -357,7 +357,7 @@
     const t = data.totals || {};
     const set = (id, v) => {
       const el = $(id);
-      if (el) el.textContent = v === null || v === undefined ? "غير متاح" : fmtNum(v);
+      if (el) el.textContent = v === null || v === undefined ? "—" : fmtNum(v);
     };
     set(prefix + "Count", t.posts);
     set(prefix + "Likes", t.likes);
