@@ -23,7 +23,7 @@ REGISTRY = ROOT / "queue" / "alf-layla" / "queue.json"
 WORKER = "https://aqwal-bot.mselnashar.workers.dev"
 KEY_FILE = Path("/home/sandbox/.publish-key")
 BACKUP_DIR = Path("/home/sandbox/bk")
-SLOTS = ("12:00", "16:00", "21:00")  # توقيت القاهرة، ٣ ليالي في اليوم
+SLOTS = ("12:00", "16:00")  # توقيت القاهرة، ليلتين في اليوم (٢١:٠٠ اتشالت بقرار محمد)
 MIN_LEAD_MIN = 90  # مفيش جدولة لخانة أقرب من ساعة ونص
 UA = "curl/8.5.0"
 
@@ -86,8 +86,8 @@ def taken_slots(reg):
     return {ep["publishAt"] for ep in reg.get("episodes", []) if ep.get("publishAt")}
 
 
-def next_free_slot(reg, now=None, days_ahead=30):
-    """أول خانة فاضية (تاريخ + ساعة) بعد now + هامش الأمان"""
+def next_free_slot(reg, now=None, days_ahead=60, floor=None, ceiling=None):
+    """أول خانة فاضية بعد now + هامش الأمان، وجوه حدود الترتيب (floor < slot < ceiling)."""
     now = now or datetime.now(timezone.utc)
     taken = taken_slots(reg)
     d = now.astimezone(CAIRO).date()
@@ -97,11 +97,23 @@ def next_free_slot(reg, now=None, days_ahead=30):
             when = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
             if when < now + timedelta(minutes=MIN_LEAD_MIN):
                 continue
+            if floor and iso <= floor:
+                continue
+            if ceiling and iso >= ceiling:
+                continue
             if iso in taken:
                 continue
             return d, hhmm, iso
         d += timedelta(days=1)
     return None, None, None
+
+
+def order_bounds(reg, night):
+    """حدود الترتيب لليلة معينة: موعد أقرب ليلة أقل وموعد أقرب ليلة أكبر"""
+    eps = [e for e in reg.get("episodes", []) if e.get("publishAt")]
+    prev = [e["publishAt"] for e in eps if e["night"] < night]
+    nxt = [e["publishAt"] for e in eps if e["night"] > night]
+    return (max(prev) if prev else None), (min(nxt) if nxt else None)
 
 
 def compare_images(served_bytes, cover_path):
@@ -201,9 +213,10 @@ def cmd_publish(a):
         if publish_at in taken_slots(reg):
             die(f"الخانة {day} {slot} محجوزة", taken=sorted(taken_slots(reg)))
     else:
-        day, slot, publish_at = next_free_slot(reg)
+        floor, ceiling = order_bounds(reg, night)
+        day, slot, publish_at = next_free_slot(reg, floor=floor, ceiling=ceiling)
         if not publish_at:
-            die("مفيش خانة فاضية في ٣٠ يوم")
+            die("مفيش خانة فاضية جوه حدود الترتيب — محتاج تحديد يدوي", floor=floor, ceiling=ceiling)
     plan = {"night": night, "date": day.isoformat(), "slot": slot, "publishAt": publish_at, "master_sha256": master_sha,
             "cover_sha256": cover_sha, "title": meta["title"], "size": os.path.getsize(a.master)}
     if a.dry_run:
@@ -330,8 +343,12 @@ def main():
     pub.add_argument("--dry-run", action="store_true")
     chk = sub.add_parser("check")
     chk.add_argument("--json", action="store_true")
+    rs = sub.add_parser("reschedule")
+    rs.add_argument("--video-id", required=True)
+    rs.add_argument("--date", required=True)
+    rs.add_argument("--slot", required=True)
     a = p.parse_args()
-    cmd_publish(a) if a.cmd == "publish" else cmd_check(a)
+    {"publish": cmd_publish, "check": cmd_check, "reschedule": cmd_reschedule}[a.cmd](a)
 
 
 if __name__ == "__main__":
