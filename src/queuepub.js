@@ -381,7 +381,7 @@ function parseTags(raw) {
   try {
    const { ytAccessToken } = await import("./video.js");
    const token = await ytAccessToken(env, slot);
-   const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status,contentDetails,processingDetails&id=" + encodeURIComponent(ids.join(",")), { headers: { Authorization: "Bearer " + token } });
+   const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status,contentDetails,processingDetails,fileDetails&id=" + encodeURIComponent(ids.join(",")), { headers: { Authorization: "Bearer " + token } });
    const d = await r.json().catch(() => ({}));
    if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message }, 502);
    return json({ ok: true, items: (d.items || []).map(x => ({
@@ -391,6 +391,11 @@ function parseTags(raw) {
     failureReason: x.status?.failureReason || null, license: x.status?.license,
     embeddable: x.status?.embeddable, madeForKids: x.status?.madeForKids,
     duration: x.contentDetails?.duration, licensedContent: x.contentDetails?.licensedContent,
+    definition: x.contentDetails?.definition || null, dimension: x.contentDetails?.dimension || null,
+    caption: x.contentDetails?.caption || null,
+    fileDetails: x.fileDetails ? { durationMs: x.fileDetails.durationMs, size: x.fileDetails.fileSize, container: x.fileDetails.container,
+      videoStreams: (x.fileDetails.videoStreams || []).map(v => ({ w: v.widthPixels, h: v.heightPixels, fps: v.frameRate, bitrate: v.bitrateBps, codec: v.codec, rotation: v.rotation })),
+      audioStreams: (x.fileDetails.audioStreams || []).map(a => ({ channels: a.channelCount, bitrate: a.bitrateBps, codec: a.codec, sampleRate: a.sampleRateHertz })) } : null,
     processingStatus: x.processingDetails?.processingStatus || null,
     processingProgress: x.processingDetails?.processingProgress || null,
     regionRestriction: x.contentDetails?.regionRestriction || null,
