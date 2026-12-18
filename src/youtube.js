@@ -180,7 +180,20 @@ async function ytTable(env, nowMs) {
   "SELECT channel, slot_at, title, video_id FROM yt_slots WHERE slot_at >= ? AND slot_at <= ?"
  ).bind(iso(from), iso(to)).all()).results || [];
 
- const slotByKey = new Map(slotRows.map(r => [r.channel + "|" + r.slot_at, r]));
+ /* أسماء القنوات في yt_slots بتيجي بشكلين: مفتاح اللوحة (techhouse/aqwal)
+  * أو اسم القناة زي ما هو ("Tech-House"/"اقوال")، والتواريخ بأشكال مختلفة.
+  * المطابقة بالمفتاح الموحّد + الدقيقة، عشان خطة العناوين توصل للصف المجدول. */
+ const CHANNEL_ALIAS = {
+  "Tech-House": "techhouse", "Tech House": "techhouse", "tech house": "techhouse",
+  "اقوال": "aqwal", "أقوال": "aqwal",
+  "حدث في مثل هذا اليوم": "hadath", "Everyday Tech Lab": "everyday", "Wisdom Echo": "wisdom"
+ };
+ const slotKey = (channel, at) => {
+  const ms = Date.parse(at);
+  if (Number.isNaN(ms)) return "";
+  return (CHANNEL_ALIAS[channel] || channel) + "|" + Math.floor(ms / 60000);
+ };
+ const slotByKey = new Map(slotRows.map(r => [slotKey(r.channel, r.slot_at), r]));
  const usedVideos = new Set(slotRows.map(r => r.video_id).filter(Boolean));
  const rows = [];
 
@@ -193,7 +206,7 @@ async function ytTable(env, nowMs) {
     const at = cairoSlotMs(dayStart, h, mi);
     if (at < from || at > to) continue;
 
-    const key = channel.key + "|" + iso(at);
+    const key = slotKey(channel.key, iso(at));
     const stored = slotByKey.get(key);
 
     /* مطابقة تلقائية: فيديو منشور على نفس القناة في نفس اليوم وفرقه أقل من ٣ ساعات */
