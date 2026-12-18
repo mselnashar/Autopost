@@ -133,21 +133,21 @@ html,body{overflow-x:hidden}
 #statsTable .tbl tr.grp td{background:var(--s);color:var(--p);font-weight:800;font-size:12px;text-align:right;padding:6px 8px;border-bottom:1px solid var(--b)}
 #statsNotes{font-size:11px;color:var(--m);line-height:1.7;margin:8px 0 0;white-space:pre-line}
 #statsTable .tbl tr.yt td.s-pf{color:var(--p)}
-#ytTable{overflow:visible}
-#ytTable .tbl{font-size:12px;table-layout:fixed;width:100%;line-height:1.45}
-#ytTable .tbl col.c-time{width:21%}
-#ytTable .tbl col.c-state{width:20%}
-#ytTable .tbl col.c-num{width:19.66%}
-#ytTable .tbl th{font-size:10px;padding:6px 2px;text-align:center;white-space:nowrap}
-#ytTable .tbl td{padding:5px 3px;overflow-wrap:break-word}
-#ytTable .tbl tr.rec-main td{padding:8px 6px 2px;border-bottom:0}
-#ytTable .tbl tr.rec-main .ch{display:inline-block;font-size:10px;font-weight:700;color:var(--m);background:var(--s);border-radius:6px;padding:1px 6px;margin-inline-end:5px;vertical-align:2px;white-space:nowrap}
-#ytTable .tbl tr.rec-main a{font-weight:700;color:var(--p);text-decoration:none}
-#ytTable .tbl tr.rec-meta td{padding:0 3px 8px;text-align:center;font-size:11.5px;color:var(--t);border-bottom:1px solid var(--b)}
-#ytTable .tbl tr.rec-meta td.tm{font-variant-numeric:tabular-nums;white-space:nowrap}
-#ytTable .tbl tr.rec-meta td.num{font-weight:700;font-variant-numeric:tabular-nums}
-#ytTable .tbl tr.rec-meta td.st{font-weight:700}
-#ytTable .tbl tr.day td{background:var(--s);color:var(--p);font-weight:700;font-size:11.5px;padding:5px 6px;text-align:right}
+#ytTable,#fbTable,#igTable{overflow:visible}
+#ytTable,#fbTable,#igTable .tbl{font-size:12px;table-layout:fixed;width:100%;line-height:1.45}
+#ytTable,#fbTable,#igTable .tbl col.c-time{width:21%}
+#ytTable,#fbTable,#igTable .tbl col.c-state{width:20%}
+#ytTable,#fbTable,#igTable .tbl col.c-num{width:19.66%}
+#ytTable,#fbTable,#igTable .tbl th{font-size:10px;padding:6px 2px;text-align:center;white-space:nowrap}
+#ytTable,#fbTable,#igTable .tbl td{padding:5px 3px;overflow-wrap:break-word}
+#ytTable,#fbTable,#igTable .tbl tr.rec-main td{padding:8px 6px 2px;border-bottom:0}
+#ytTable,#fbTable,#igTable .tbl tr.rec-main .ch{display:inline-block;font-size:10px;font-weight:700;color:var(--m);background:var(--s);border-radius:6px;padding:1px 6px;margin-inline-end:5px;vertical-align:2px;white-space:nowrap}
+#ytTable,#fbTable,#igTable .tbl tr.rec-main a{font-weight:700;color:var(--p);text-decoration:none}
+#ytTable,#fbTable,#igTable .tbl tr.rec-meta td{padding:0 3px 8px;text-align:center;font-size:11.5px;color:var(--t);border-bottom:1px solid var(--b)}
+#ytTable,#fbTable,#igTable .tbl tr.rec-meta td.tm{font-variant-numeric:tabular-nums;white-space:nowrap}
+#ytTable,#fbTable,#igTable .tbl tr.rec-meta td.num{font-weight:700;font-variant-numeric:tabular-nums}
+#ytTable,#fbTable,#igTable .tbl tr.rec-meta td.st{font-weight:700}
+#ytTable,#fbTable,#igTable .tbl tr.day td{background:var(--s);color:var(--p);font-weight:700;font-size:11.5px;padding:5px 6px;text-align:right}
 .pubgrid{display:grid;gap:10px;margin-top:16px}
 .pubgrid button{min-height:52px;font-size:16px;font-weight:700}
 .kv td:first-child{color:var(--m);white-space:nowrap;width:1%}
@@ -198,14 +198,26 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 <nav class="tabs"><div class="wrap">
 <button data-tab="home" class="active" onclick="showTab('home')"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/></svg><span>الرئيسية</span></button>
 <button data-tab="scheduled" onclick="showTab('scheduled')"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>المجدولة</span></button>
-<button data-tab="drafts" onclick="showTab('drafts')"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5V20.5H6z"/><path d="M13.5 3.5V8H18"/><path d="M9 12.5h6M9 16h4"/></svg><span>المسودات</span></button>
-<button data-tab="reels" onclick="showTab('reels')"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M10.5 9.2l4.3 2.8-4.3 2.8z"/></svg><span>الفيديو</span></button>
 <button data-tab="youtube" onclick="showTab('youtube')"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12.5" rx="3.5"/><path d="M10.3 9.6l4.6 2.6-4.6 2.6z"/></svg><span>يوتيوب</span></button>
-<button data-tab="stats" onclick="showTab('stats')"><svg viewBox="0 0 24 24"><path d="M4 20V9M9.5 20V4.5M15 20v-7M20.5 20V7"/></svg><span>إحصائيات</span></button>
-<button data-tab="settings" onclick="showTab('settings')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.8l1.9 1.1M17.2 15.1l1.9 1.1M4.9 16.2l1.9-1.1M17.2 8.9l1.9-1.1"/></svg><span>الإعدادات</span></button>
+<button data-tab="more" onclick="showTab('more')"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg><span>المزيد</span></button>
 </div></nav>
 
 <main class="wrap">
+
+<section id="tab-more" class="tab">
+<div class="card">
+<h2>المزيد</h2>
+<p class="muted">باقي أقسام اللوحة.</p>
+<div class="pubgrid">
+<button class="secondary" onclick="showTab('facebook')">فيسبوك</button>
+<button class="secondary" onclick="showTab('instagram')">إنستجرام</button>
+<button class="secondary" onclick="showTab('drafts')">المسودات</button>
+<button class="secondary" onclick="showTab('reels')">الفيديو</button>
+<button class="secondary" onclick="showTab('stats')">إحصائيات</button>
+<button class="secondary" onclick="showTab('settings')">الإعدادات</button>
+</div>
+</div>
+</section>
 
 <section id="tab-home" class="tab active">
 <div class="card">
@@ -296,6 +308,41 @@ label.filebtn{display:flex;align-items:center;justify-content:center;min-height:
 <div class="card">
 <h2>جدول الفيديوهات</h2>
 <div id="ytTable">—</div>
+</div>
+</section>
+<section id="tab-facebook" class="tab">
+<div class="card">
+<h2>فيسبوك</h2>
+<p class="muted">آخر ٣ أيام والـ٣ الجايين على كل الصفحات الموصلة. التفاعل بيتقرأ من فيسبوك — اللي مش متاح بيتكتب «غير متاح».</p>
+<div class="stats">
+<div class="stat"><strong id="fbCount">—</strong>منشور</div>
+<div class="stat"><strong id="fbLikes">—</strong>لايكات</div>
+<div class="stat"><strong id="fbComments">—</strong>تعليقات</div>
+<div class="stat"><strong id="fbShares">—</strong>شير</div>
+</div>
+<div id="fbStatus" class="status"></div>
+<p class="muted" id="fbUpdated">—</p>
+</div>
+<div class="card">
+<h2>جدول النشر</h2>
+<div id="fbTable">—</div>
+</div>
+</section>
+<section id="tab-instagram" class="tab">
+<div class="card">
+<h2>إنستجرام</h2>
+<p class="muted">آخر ٣ أيام والـ٣ الجايين على حساب إنستجرام. الأرقام من إنستجرام — اللي مش متاح بيتكتب «غير متاح».</p>
+<div class="stats">
+<div class="stat"><strong id="igCount">—</strong>منشور</div>
+<div class="stat"><strong id="igLikes">—</strong>لايكات</div>
+<div class="stat"><strong id="igComments">—</strong>تعليقات</div>
+</div>
+<div id="igStatus" class="status"></div>
+<p class="muted" id="igUpdated">—</p>
+</div>
+<div class="card">
+<h2>جدول النشر</h2>
+<div id="igTable">—</div>
 </div>
 </section>
 <section id="tab-stats" class="tab">

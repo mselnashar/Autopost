@@ -45,14 +45,20 @@
     return button;
   }
 
+  /* أقسام جوّه «المزيد» — الفوتر فيه ٤ تابات بس */
+  const MORE_TABS = ["facebook", "instagram", "drafts", "reels", "stats", "settings", "blog", "stories", "analytics"];
+
   function showTab(name) {
     document.querySelectorAll(".tab").forEach(t => {
       t.classList.toggle("active", t.id === "tab-" + name);
     });
     document.querySelectorAll(".tabs button").forEach(b => {
-      b.classList.toggle("active", b.dataset.tab === name);
+      const tab = b.dataset.tab;
+      b.classList.toggle("active", tab === name || (tab === "more" && MORE_TABS.includes(name)));
     });
     if (name === "youtube") loadYoutube();
+    if (name === "facebook") loadFacebook();
+    if (name === "instagram") loadInstagram();
     if (name === "stats") loadStats();
     window.scrollTo({ top: 0 });
   }
@@ -174,8 +180,15 @@
         a.rel = "noopener";
         a.textContent = r.title || r.videoId;
         titleCell.appendChild(a);
+      } else if (r.title) {
+        titleCell.appendChild(document.createTextNode(r.title));
+      } else if (r.status === "scheduled") {
+        const soon = document.createElement("span");
+        soon.className = "na";
+        soon.textContent = "العنوان لسه مش محدد";
+        titleCell.appendChild(soon);
       } else {
-        titleCell.appendChild(document.createTextNode(r.title || "—"));
+        titleCell.appendChild(document.createTextNode("—"));
       }
       main.appendChild(titleCell);
       tbody.appendChild(main);
@@ -215,6 +228,161 @@
     if (!box.querySelector("table")) box.textContent = "جارٍ التحميل…";
     try {
       renderYoutube(await api("/api/yt/table"));
+    } catch (error) {
+      box.textContent = "تعذر تحميل الجدول: " + error.message;
+    }
+  }
+
+  /* ---------- فيسبوك وإنستجرام ---------- */
+
+  const SOCIAL_STATUS = { published: "اتنشر", scheduled: "مجدول", failed: "فشل" };
+
+  function socialNum(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "غير متاح";
+    return fmtNum(Number(v));
+  }
+
+  function renderSocialTable(box, rows, cfg) {
+    if (!box) return;
+    if (!rows.length) {
+      box.textContent = "لا يوجد شيء في النافذة الحالية.";
+      return;
+    }
+
+    const table = document.createElement("table");
+    table.className = "tbl";
+    const span = 2 + cfg.nums.length;
+
+    const cg = document.createElement("colgroup");
+    [["c-time"], ["c-state"]].concat(cfg.nums.map(() => ["c-num"])).forEach(([c]) => {
+      const col = document.createElement("col");
+      col.className = c;
+      cg.appendChild(col);
+    });
+    table.appendChild(cg);
+
+    const thead = document.createElement("thead");
+    const head = document.createElement("tr");
+    ["الموعد", "الحالة"].concat(cfg.nums.map(n => n[1])).forEach(h => {
+      const th = document.createElement("th");
+      th.textContent = h;
+      head.appendChild(th);
+    });
+    thead.appendChild(head);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    let lastDay = "";
+    rows.forEach(r => {
+      const dayKey = ytDayKey(r.at);
+      if (dayKey && dayKey !== lastDay) {
+        lastDay = dayKey;
+        const dayRow = document.createElement("tr");
+        dayRow.className = "day";
+        const dayCell = document.createElement("td");
+        dayCell.colSpan = span;
+        dayCell.textContent = ytDayLabel(r.at);
+        dayRow.appendChild(dayCell);
+        tbody.appendChild(dayRow);
+      }
+
+      const main = document.createElement("tr");
+      main.className = "rec-main";
+      const titleCell = document.createElement("td");
+      titleCell.colSpan = span;
+      const chip = document.createElement("span");
+      chip.className = "ch";
+      chip.textContent = r.pageName;
+      titleCell.appendChild(chip);
+      if (r.link) {
+        const a = document.createElement("a");
+        a.href = r.link;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = r.title || "بدون عنوان";
+        titleCell.appendChild(a);
+      } else {
+        titleCell.appendChild(document.createTextNode(r.title || "بدون عنوان"));
+      }
+      if (r.note) {
+        const note = document.createElement("div");
+        note.className = "na";
+        note.style.fontSize = "10.5px";
+        note.textContent = r.note;
+        titleCell.appendChild(note);
+      }
+      main.appendChild(titleCell);
+      tbody.appendChild(main);
+
+      const meta = document.createElement("tr");
+      meta.className = "rec-meta";
+      const tm = document.createElement("td");
+      tm.className = "tm";
+      tm.textContent = ytTime(r.at);
+      meta.appendChild(tm);
+
+      const st = document.createElement("td");
+      st.className = "st";
+      st.textContent = SOCIAL_STATUS[r.status] || r.status || "—";
+      if (r.status === "published") st.classList.add("st-success");
+      if (r.status === "failed") st.classList.add("st-failed");
+      meta.appendChild(st);
+
+      cfg.nums.forEach(([key]) => {
+        const td = document.createElement("td");
+        td.className = "num";
+        const shown = socialNum(r[key]);
+        td.textContent = shown;
+        if (shown === "غير متاح") td.classList.add("na");
+        meta.appendChild(td);
+      });
+      tbody.appendChild(meta);
+    });
+    table.appendChild(tbody);
+
+    box.textContent = "";
+    box.appendChild(table);
+  }
+
+  function socialCard(prefix, data) {
+    const t = data.totals || {};
+    const set = (id, v) => {
+      const el = $(id);
+      if (el) el.textContent = v === null || v === undefined ? "غير متاح" : fmtNum(v);
+    };
+    set(prefix + "Count", t.posts);
+    set(prefix + "Likes", t.likes);
+    set(prefix + "Comments", t.comments);
+    if ($(prefix + "Shares")) set(prefix + "Shares", t.shares);
+    const upd = $(prefix + "Updated");
+    if (upd) upd.textContent = data.updated || "";
+  }
+
+  async function loadFacebook() {
+    const box = $("fbTable");
+    if (!box) return;
+    if (!box.querySelector("table")) box.textContent = "جارٍ التحميل…";
+    try {
+      const data = await api("/api/social/table");
+      socialCard("fb", { ...data.facebook, updated: data.updated ? "آخر تحديث: " + ytWhen(data.updated) : "" });
+      renderSocialTable(box, data.facebook.rows || [], {
+        nums: [["likes", "لايكات"], ["comments", "تعليقات"], ["shares", "شير"]]
+      });
+    } catch (error) {
+      box.textContent = "تعذر تحميل الجدول: " + error.message;
+    }
+  }
+
+  async function loadInstagram() {
+    const box = $("igTable");
+    if (!box) return;
+    if (!box.querySelector("table")) box.textContent = "جارٍ التحميل…";
+    try {
+      const data = await api("/api/social/table");
+      socialCard("ig", { ...data.instagram, updated: data.updated ? "آخر تحديث: " + ytWhen(data.updated) : "" });
+      renderSocialTable(box, data.instagram.rows || [], {
+        nums: [["likes", "لايكات"], ["comments", "تعليقات"]]
+      });
     } catch (error) {
       box.textContent = "تعذر تحميل الجدول: " + error.message;
     }

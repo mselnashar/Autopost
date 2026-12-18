@@ -35,6 +35,7 @@ import { html } from "./dashboard.js";
 import { I512_B64, I192_B64, I180_B64, LOGIN_B64 } from "./icons.js";
 import { TERMS_HTML, PRIVACY_HTML } from "./legal.js";
 import { refreshYoutube, ytTable } from "./youtube.js";
+import { socialTable } from "./social.js";
 
 const ICON_ROUTES = {
  "/icon-192.png": I192_B64,
@@ -193,6 +194,15 @@ export async function handleRequest(request, env) {
     const r = await refreshYoutube(env);
     const data = await ytTable(env);
     return json({ ...data, refreshed: r });
+   } catch (e) {
+    return json({ ok: false, error: e.message }, 500);
+   }
+  }
+
+  /* ---------- لوحتا فيسبوك وإنستجرام ---------- */
+  if (url.pathname === "/api/social/table" && request.method === "GET") {
+   try {
+    return json(await socialTable(env));
    } catch (e) {
     return json({ ok: false, error: e.message }, 500);
    }
