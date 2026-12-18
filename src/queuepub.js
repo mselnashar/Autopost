@@ -31,6 +31,12 @@ async function ensureReceipts(DB) {
    attempts INTEGER DEFAULT 0, next_at DATETIME, status TEXT DEFAULT 'pending', last_error TEXT, cover_url TEXT)`
  ).run();
  try { await DB.prepare("ALTER TABLE ig_retries ADD COLUMN cover_url TEXT").run(); } catch (e) {}
+ /* سجل الطيار: الفيديوهات اللي اترفعت خاصة على أقوال + بصمة الكوفر المقصود */
+ await DB.prepare(
+  `CREATE TABLE IF NOT EXISTS pilot_uploads (
+   video_id TEXT PRIMARY KEY, slot TEXT, cover_sha256 TEXT, cover_set_at DATETIME,
+   publish_at DATETIME, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`
+ ).run();
  ready = true;
 }
 
@@ -514,6 +520,10 @@ function parseTags(raw) {
   const privacyReq = String(request.headers.get("x-privacy") || "").toLowerCase().trim();
   if (privacyReq && privacyReq !== "private") return json({ ok: false, error: "x-privacy المسموح: private فقط" }, 400);
   if (privacyReq === "private" && slot !== "") return json({ ok: false, error: "الرفع الخاص مقصور على قناة أقوال" }, 400);
+  const coverSha = String(request.headers.get("x-cover-sha256") || "").toLowerCase().trim();
+  if (privacyReq === "private" && !/^[0-9a-f]{64}$/.test(coverSha)) {
+   return json({ ok: false, error: "الرفع الخاص لازم x-cover-sha256 (بصمة الكوفر المقصود)" }, 400);
+  }
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength) return json({ ok: false, error: "ملف فاضي" }, 400);
   if (!title) return json({ ok: false, error: "x-title مطلوب" }, 400);
@@ -535,7 +545,14 @@ function parseTags(raw) {
    const up = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": "video/mp4", "Content-Length": String(bytes.byteLength) }, body: bytes });
    const ud = await up.json().catch(() => ({}));
    if (!up.ok || !ud.id) return json({ ok: false, error: "upload " + up.status + ": " + JSON.stringify(ud).slice(0, 300) }, 502);
-   return json({ ok: true, slot: slot || "main", video_id: ud.id, url: "https://youtu.be/" + ud.id, title });
+   if (privacyReq === "private") {
+    try {
+     await env.DB.prepare("INSERT INTO pilot_uploads (video_id, slot, cover_sha256) VALUES (?,?,?)").bind(ud.id, "main", coverSha).run();
+    } catch (e) {
+     return json({ ok: false, error: "الفيديو اترفع خاص بس التسجيل في سجل الطيار فشل — مش هيتجدول: " + String(e.message || e).slice(0, 120), video_id: ud.id }, 502);
+    }
+   }
+   return json({ ok: true, slot: slot || "main", video_id: ud.id, url: "https://youtu.be/" + ud.id, title, privacy: privacyReq || "public" });
   } catch (e) {
    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
   }
@@ -552,6 +569,14 @@ function parseTags(raw) {
   if (confirm !== vid) return json({ ok: false, error: "x-confirm-video-id لازم يطابق videoId" }, 400);
   const slot = String(b.slot || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
   if (slot !== "" && slot !== "main") return json({ ok: false, error: "تغيير الحالة مقصور على قناة أقوال" }, 400);
+  /* لازم يكون فيديو مسجّل من الرفع الخاص للطيار، والكوفر المقصود اتثبت عليه بالفعل */
+  let pilot = null;
+  try {
+   pilot = await env.DB.prepare("SELECT video_id, slot, cover_sha256, cover_set_at, publish_at FROM pilot_uploads WHERE video_id=?").bind(vid).first();
+  } catch (e) { pilot = null; }
+  if (!pilot) return json({ ok: false, error: "الفيديو ده مش من رفع الطيار الخاص على أقوال — مرفوض" }, 403);
+  if (!pilot.cover_set_at) return json({ ok: false, error: "الكوفر المقصود ما اتثبتش على الفيديو ده — وقف" }, 409);
+  if (pilot.publish_at) return json({ ok: false, error: "الفيديو ده اتجدول خلاص — مفيش تغيير تاني", publish_at: pilot.publish_at }, 409);
   const publishAt = String(b.publishAt || "").trim();
   const toPublic = String(b.privacy || "").toLowerCase() === "public";
   if (!publishAt && !toPublic) return json({ ok: false, error: "مطلوب publishAt أو privacy=public" }, 400);
@@ -586,6 +611,7 @@ function parseTags(raw) {
    });
    const d = await r.json().catch(() => ({}));
    if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message || "فشل التحديث" }, 502);
+   await env.DB.prepare("UPDATE pilot_uploads SET publish_at=? WHERE video_id=?").bind(d.status?.publishAt || new Date().toISOString(), vid).run().catch(() => {});
    return json({ ok: true, video_id: vid, privacy: d.status?.privacyStatus, publish_at: d.status?.publishAt || null });
   } catch (e) {
    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
@@ -602,6 +628,18 @@ function parseTags(raw) {
   if (!videoId) return json({ ok: false, error: "x-video-id مطلوب" }, 400);
   if (!bytes.byteLength) return json({ ok: false, error: "صورة فاضية" }, 400);
   if (bytes.byteLength > 2097152) return json({ ok: false, error: "الصورة أكبر من 2MB (حد يوتيوب)" }, 400);
+  /* لو الفيديو من رفع الطيار: الكوفر لازم يطابق البصمة المسجلة قبل أي إرسال ليوتيوب */
+  let pilotRow = null;
+  try {
+   pilotRow = await env.DB.prepare("SELECT video_id, cover_sha256, cover_set_at FROM pilot_uploads WHERE video_id=?").bind(videoId).first();
+  } catch (e) { pilotRow = null; }
+  if (pilotRow) {
+   const digest = await crypto.subtle.digest("SHA-256", bytes);
+   const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+   if (!pilotRow.cover_sha256 || hex !== pilotRow.cover_sha256) {
+    return json({ ok: false, error: "كوفر مختلف عن الكوفر المسجّل للطيار — مرفوض قبل الإرسال" }, 409);
+   }
+  }
   try {
    const { ytAccessToken } = await import("./video.js");
    const token = await ytAccessToken(env, slot);
@@ -612,7 +650,10 @@ function parseTags(raw) {
    const text = await r.text();
    let parsed = null;
    try { parsed = JSON.parse(text); } catch (e) {}
-   return json({ ok: r.ok, http: r.status, slot: slot || "main", video_id: videoId, google: parsed, raw: String(text).slice(0, 1200) }, r.ok ? 200 : 502);
+   if (r.ok && pilotRow) {
+    await env.DB.prepare("UPDATE pilot_uploads SET cover_set_at=CURRENT_TIMESTAMP WHERE video_id=?").bind(videoId).run().catch(() => {});
+   }
+   return json({ ok: r.ok, http: r.status, slot: slot || "main", video_id: videoId, pilot: !!pilotRow, google: parsed, raw: String(text).slice(0, 1200) }, r.ok ? 200 : 502);
   } catch (e) {
    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
   }
