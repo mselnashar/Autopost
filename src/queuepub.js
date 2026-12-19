@@ -974,6 +974,35 @@ function parseTags(raw) {
  }
 
  /* تشغيل منشور تلقائي الآن (اختبار) — ?dry=1 يرجّع النص بدون نشر */
+ /* كارت كاروسيل (هوية أقوال) بدون صورة: x-title, x-summary, x-category — بيرجّع رابط PNG */
+ if (url.pathname === "/api/queue/carousel-card" && request.method === "POST") {
+  let title = "", summary = "", category = "";
+  try {
+   title = decodeURIComponent(request.headers.get("x-title") || "");
+   summary = decodeURIComponent(request.headers.get("x-summary") || "");
+   category = decodeURIComponent(request.headers.get("x-category") || "");
+  } catch (e) {}
+  if (!title) return json({ ok: false, error: "x-title مطلوب" }, 400);
+
+  const [{ renderCard }, wasmMod, amiri, tajawalReg, tajawalBold, logoMod] = await Promise.all([
+   import("./card.js"),
+   import("@resvg/resvg-wasm/index_bg.wasm"),
+   import("./assets/amiri-bold.ttf"),
+   import("./assets/tajawal-regular.ttf"),
+   import("./assets/tajawal-bold.ttf"),
+   import("./assets/logo.png")
+  ]);
+
+  const png = await renderCard(
+   { wasm: wasmMod.default, fonts: [amiri.default, tajawalReg.default, tajawalBold.default], logo: logoMod.default },
+   { title: title.slice(0, 110), summary: summary.slice(0, 220), category: category || "الثقافة والعلوم" }
+  );
+
+  const key = "card-" + crypto.randomUUID() + ".png";
+  await env.MEDIA.put(key, png, { httpMetadata: { contentType: "image/png" } });
+  return json({ ok: true, url: "https://aqwal-bot.mselnashar.workers.dev/media/" + key, key, bytes: png.byteLength });
+ }
+
  /* اختبار مولّد مقالات Tech-House: ?dry=1 يرجّع المقال بدون نشر، بدونه ينشر مقال واحد الآن */
  if (url.pathname === "/api/queue/th-test" && request.method === "POST") {
   const dry = url.searchParams.get("dry") === "1";
