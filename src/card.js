@@ -40,7 +40,7 @@ function buildSvg({ title, summary, category, photo, logo }) {
  const sLines = wrap(String(summary || "").replace(/[\s.،:؛]+$/, ""), 40, 3);
 
  /* كروت الكاروسيل بتبقى بدون صورة: نرفع الكتلة لفوق عشان ميبقاش فيه فراغ كبير */
- const tY0 = photo ? 790 : 470;
+ const tY0 = photo ? 790 : 575;
  const tSvg = tLines.map((l, i) => `<text x="540" y="${tY0 + i * (tSize * 1.28)}" text-anchor="middle" direction="rtl" font-family="Amiri" font-weight="700" font-size="${tSize}" fill="#eedda3">${esc(l)}</text>`).join("");
  const sY0 = tY0 + tLines.length * tSize * 1.28 + 40;
  const sSvg = sLines.map((l, i) => `<text x="540" y="${sY0 + i * 64}" text-anchor="middle" direction="rtl" font-family="Tajawal" font-size="40" fill="#e8edf5">${esc(l)}</text>`).join("");
@@ -66,8 +66,8 @@ function buildSvg({ title, summary, category, photo, logo }) {
 <circle cx="${W / 2 + 68}" cy="116" r="49" fill="none" stroke="#c9a45c" stroke-opacity=".6" stroke-width="3"/>
 <text x="${W / 2 + 4}" y="136" text-anchor="end" direction="rtl" font-family="Amiri" font-size="64" fill="#eedda3">أقوال</text>
 ${photoSvg}
-<rect x="${W / 2 - 150}" y="${photo ? 650 : 386}" width="300" height="52" rx="26" fill="#c9a45c"/>
-<text x="${W / 2}" y="${photo ? 687 : 423}" text-anchor="middle" direction="rtl" font-family="Tajawal" font-weight="700" font-size="30" fill="#0a1830">${esc(category)}</text>
+<rect x="${W / 2 - 150}" y="${photo ? 650 : 415}" width="300" height="52" rx="26" fill="#c9a45c"/>
+<text x="${W / 2}" y="${photo ? 687 : 452}" text-anchor="middle" direction="rtl" font-family="Tajawal" font-weight="700" font-size="30" fill="#0a1830">${esc(category)}</text>
 ${tSvg}
 ${sSvg}
 <line x1="420" y1="${lineY}" x2="660" y2="${lineY}" stroke="#c9a45c" stroke-opacity=".8" stroke-width="2"/>
