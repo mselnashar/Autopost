@@ -987,7 +987,9 @@ function parseTags(raw) {
   }
   const category = "الهواتف والأجهزة";
   if (url.searchParams.get("cover") === "1") {
-   const cover = await th.generateThCover(env, topic);
+   let title = topic;
+   try { title = decodeURIComponent(request.headers.get("x-title") || ""); } catch (e) {}
+   const cover = await th.generateThCover(env, topic, title || topic, category);
    return json({ ok: true, topic, cover: cover.url });
   }
   if (dry) {

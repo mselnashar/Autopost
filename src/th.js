@@ -8,7 +8,7 @@
 
 import { ensureAutoSchema } from "./db.js";
 import { geminiText } from "./gemini.js";
-import { topicToEnglish } from "./images.js";
+import { findWorkingImage } from "./images.js";
 import { publishBlogPost } from "./blog.js";
 import { notify } from "./notify.js";
 import { cairoSlot } from "./time.js";
@@ -155,43 +155,24 @@ async function generateThArticle(env, topic, category) {
 
 /* غلاف بستايل المدونة: خلفية كحلي + عناصر ذهبية لامعة، بدون نص.
    بنستخدم flux مباشرة ببرومبت تقني خاص بـTech-House، مش برومبت أقوال التاريخي. */
-async function generateThCover(env, topic) {
- if (!env.AI || !env.MEDIA) throw Error("توليد الصور غير مفعّل");
+async function generateThCover(env, topic, title, category) {
+ if (!env.MEDIA) throw Error("تخزين R2 غير مفعّل");
 
- /* وصف إنجليزي للصورة: الموضوع نفسه، مش ترجمة حرفية.
-    من غيره flux بيرسم أشكال مجردة ملهاش علاقة بالمقال. */
- let scene = "";
- try {
-  scene = await geminiText(
-   env,
-   "You write short English image prompts for a tech blog cover. Reply with the scene description only.",
-   "Describe in one sentence (max 18 words) the concrete objects and setting of this tech article topic, in English, no text in the image: " + topic,
-   200, 0.3
-  );
-  scene = String(scene || "").replace(/\s+/g, " ").replace(/["\n]/g, " ").trim().slice(0, 220);
- } catch (e) {}
+ const { renderThCover } = await import("./thcover.js");
+ const png = await renderThCover({ title: title || topic, category: category || "الهواتف والأجهزة" });
 
- const prompt =
-  "Premium tech editorial 3D illustration, wide cinematic composition with the subject centered. Deep navy blue gradient background with a very subtle vignette. " +
-  "Glossy dark-navy and gold 3D objects, soft rim lighting, faint reflection on a dark floor, clean and minimal. " +
-  "Absolutely no text, no letters, no numbers, no logos, no watermarks, no typography. Scene: " +
-  (scene || topic);
-
- const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
- const b64 = res?.image;
- if (!b64) throw Error("لم يرجع نموذج الصور صورة");
-
- const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
- const key = "gen-" + crypto.randomUUID() + ".jpg";
- await env.MEDIA.put(key, bin, { httpMetadata: { contentType: "image/jpeg" } });
+ const key = "gen-" + crypto.randomUUID() + ".png";
+ await env.MEDIA.put(key, png, { httpMetadata: { contentType: "image/png" } });
 
  return { url: "https://aqwal-bot.mselnashar.workers.dev/media/" + key, key };
 }
 
 function buildThHtml(body, image, topic) {
+ const credit = image?.card || image?.generated === undefined
+  ? `<p><small>🎨 غلاف من تصميم Tech-House.</small></p>\n`
+  : `<p><small>📷 مصدر الصورة: <a href="${image.page || "#"}" rel="noopener">Wikimedia Commons</a>${image.author ? " — " + image.author : ""}${image.license ? " — " + image.license : ""}</small></p>\n`;
  const pic = image?.url
-  ? `<div style="text-align:center"><img src="${image.url}" alt="" style="max-width:100%;height:auto;border-radius:8px"></div>\n` +
-    `<p><small>🎨 صورة توضيحية مولّدة بالذكاء الاصطناعي.</small></p>\n`
+  ? `<div style="text-align:center"><img src="${image.url}" alt="" style="max-width:100%;height:auto;border-radius:8px"></div>\n` + credit
   : "";
 
  return pic + body +
@@ -206,7 +187,13 @@ async function publishThSlot(env, row) {
  const article = await generateThArticle(env, topic, category);
 
  let image = null;
- try { image = await generateThCover(env, topic); } catch (e) { console.log("th cover:", e.message); }
+ try {
+  image = await generateThCover(env, topic, article.title, category);
+ } catch (e) {
+  console.log("th cover:", e.message);
+  /* لو الغلاف فشل: صورة المصدر من ويكيميديا زي مقال USB-C */
+  try { image = await findWorkingImage(env, topic); } catch (e2) {}
+ }
 
  const blog = await publishBlogPost(env, {
   title: article.title,
