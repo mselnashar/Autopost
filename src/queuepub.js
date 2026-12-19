@@ -558,6 +558,39 @@ function parseTags(raw) {
   if (privacyReq === "private" && !/^[0-9a-f]{64}$/.test(coverSha)) {
    return json({ ok: false, error: "الرفع الخاص لازم x-cover-sha256 (بصمة الكوفر المقصود)" }, 400);
   }
+  /* حارس القناة (قرار ١٩ ديسمبر) — صارم/fail-closed:
+     كل رفع لازم يعلن ID القناة المتوقعة. قناة مختلفة = وقف. مش قادر أقرأ القناة = وقف كمان.
+     الاستثناء الوحيد: رفع private مسموح يعدي وهو مش متأكد، ويتسجل، وما ينشرش قبل التأكيد. */
+  const expectedChannel = String(request.headers.get("x-expected-channel") || "").trim();
+  if (!/^UC[A-Za-z0-9_-]{20,26}$/.test(expectedChannel)) {
+   return json({ ok: false, code: "channel-not-declared",
+                 error: "x-expected-channel مطلوب (ID القناة المتوقعة) — مفيش رفع من غير تأكيد قناة" }, 400);
+  }
+  let chActual = null, chActualName = "", chErr = "";
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const t0 = await ytAccessToken(env, slot);
+   const cr = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { headers: { Authorization: "Bearer " + t0 } });
+   const cd = await cr.json().catch(() => ({}));
+   chActual = cd.items?.[0]?.id || null;
+   chActualName = cd.items?.[0]?.snippet?.title || "";
+   if (!chActual) chErr = cd.error?.message || ("http " + cr.status);
+  } catch (e) { chErr = String(e.message || e).slice(0, 200); }
+  try {
+   await env.DB.prepare("CREATE TABLE IF NOT EXISTS channel_checks (id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT, slot TEXT, expected TEXT, actual TEXT, actual_name TEXT, action TEXT, at TEXT)").run();
+   await env.DB.prepare("INSERT INTO channel_checks (video_id, slot, expected, actual, actual_name, action, at) VALUES (?,?,?,?,?,?,?)")
+    .bind(null, slot || "main", expectedChannel, chActual, chActualName || chErr,
+          chActual ? (chActual === expectedChannel ? "confirmed" : "mismatch") : (privacyReq === "private" ? "private-unverified" : "unreadable"),
+          new Date().toISOString()).run();
+  } catch (e) { /* اللوج مش بيمنع الرفع */ }
+  if (chActual && chActual !== expectedChannel) {
+   return json({ ok: false, code: "channel-mismatch", actual: chActual, actual_name: chActualName,
+                 error: "القناة غلط: الخانة «" + (slot || "main") + "» على «" + chActualName + "» (" + chActual + ") والمطلوب " + expectedChannel + " — وقفت من غير رفع" }, 409);
+  }
+  if (!chActual && privacyReq !== "private") {
+   return json({ ok: false, code: "channel-unreadable",
+                 error: "مش قادر أتأكد من القناة (" + chErr + ") — وقفت من غير رفع" }, 409);
+  }
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength) return json({ ok: false, error: "ملف فاضي" }, 400);
   if (!title) return json({ ok: false, error: "x-title مطلوب" }, 400);
