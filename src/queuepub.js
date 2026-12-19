@@ -1010,6 +1010,42 @@ function parseTags(raw) {
   }
  }
 
+ /* ستوري إنستجرام بسؤال: POST /api/queue/ig-story {question, kicker?, footer?, publish?} */
+ if (url.pathname === "/api/queue/ig-story" && request.method === "POST") {
+  let body = {};
+  try { body = await request.json(); } catch (e) {}
+  const question = String(body.question || "").trim();
+  if (!question) return json({ ok: false, error: "question مطلوب" }, 400);
+
+  try {
+   const [{ renderStory }, ig] = await Promise.all([import("./storycard.js"), import("./video.js")]);
+   const png = await renderStory({ question, kicker: body.kicker, footer: body.footer });
+
+   const key = "card-" + crypto.randomUUID() + ".png";
+   await env.MEDIA.put(key, png, { httpMetadata: { contentType: "image/png" } });
+   const url = "https://aqwal-bot.mselnashar.workers.dev/media/" + key;
+
+   if (body.publish !== true) return json({ ok: true, published: false, image: url });
+
+   const { base, token, id } = await ig.igContext(env);
+   const mk = await fetch(`${base}/${id}/media`, {
+    method: "POST",
+    body: new URLSearchParams({ media_type: "STORIES", image_url: url, access_token: token })
+   });
+   const md = await mk.json().catch(() => ({}));
+   if (!mk.ok || !md.id) return json({ ok: false, image: url, error: String(md.error?.message || mk.status).slice(0, 200) }, 502);
+
+   await ig.igWaitReady(env, md.id).catch(() => {});
+   const mediaId = await ig.igPublishContainer(env, md.id);
+   await env.DB.prepare("INSERT OR REPLACE INTO auto_settings (key,value) VALUES ('ig_story_last',?)")
+    .bind(new Date().toISOString() + " | " + question.slice(0, 120) + " | " + mediaId).run().catch(() => {});
+
+   return json({ ok: true, published: true, media_id: mediaId, image: url });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* كاروسيل إنستجرام: POST /api/queue/ig-carousel {urls:[...], caption, publish?:bool} */
  if (url.pathname === "/api/queue/ig-carousel" && request.method === "POST") {
   let body = {};
