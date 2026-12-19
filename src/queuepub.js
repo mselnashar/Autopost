@@ -588,7 +588,8 @@ function parseTags(raw) {
   /* pilot: رفع خاص اختياري — مسموح لقناة أقوال بس، والافتراضي زي ما هو (عام) */
   const privacyReq = String(request.headers.get("x-privacy") || "").toLowerCase().trim();
   if (privacyReq && privacyReq !== "private") return json({ ok: false, error: "x-privacy المسموح: private فقط" }, 400);
-  if (privacyReq === "private" && slot !== "") return json({ ok: false, error: "الرفع الخاص مقصور على قناة أقوال" }, 400);
+  /* الرفع الخاص مسموح لأقوال وخانة techhouse (سلسلة تيك هاوس الجديدة بتتجدول) */
+  if (privacyReq === "private" && slot !== "" && slot !== "techhouse") return json({ ok: false, error: "الرفع الخاص مقصور على قناة أقوال وخانة techhouse" }, 400);
   const coverSha = String(request.headers.get("x-cover-sha256") || "").toLowerCase().trim();
   if (privacyReq === "private" && !/^[0-9a-f]{64}$/.test(coverSha)) {
    return json({ ok: false, error: "الرفع الخاص لازم x-cover-sha256 (بصمة الكوفر المقصود)" }, 400);
@@ -649,7 +650,7 @@ function parseTags(raw) {
    if (!up.ok || !ud.id) return json({ ok: false, error: "upload " + up.status + ": " + JSON.stringify(ud).slice(0, 300) }, 502);
    if (privacyReq === "private") {
     try {
-     await env.DB.prepare("INSERT INTO pilot_uploads (video_id, slot, cover_sha256) VALUES (?,?,?)").bind(ud.id, "main", coverSha).run();
+     await env.DB.prepare("INSERT INTO pilot_uploads (video_id, slot, cover_sha256) VALUES (?,?,?)").bind(ud.id, slot || "main", coverSha).run();
     } catch (e) {
      return json({ ok: false, error: "الفيديو اترفع خاص بس التسجيل في سجل الطيار فشل — مش هيتجدول: " + String(e.message || e).slice(0, 120), video_id: ud.id }, 502);
     }
@@ -670,7 +671,7 @@ function parseTags(raw) {
   if (!/^[A-Za-z0-9_-]{6,20}$/.test(vid)) return json({ ok: false, error: "videoId غير صحيح" }, 400);
   if (confirm !== vid) return json({ ok: false, error: "x-confirm-video-id لازم يطابق videoId" }, 400);
   const slot = String(b.slot || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
-  if (slot !== "" && slot !== "main") return json({ ok: false, error: "تغيير الحالة مقصور على قناة أقوال" }, 400);
+  if (slot !== "" && slot !== "main" && slot !== "techhouse") return json({ ok: false, error: "تغيير الحالة مقصور على قناتي أقوال وtechhouse" }, 400);
   /* لازم يكون فيديو مسجّل من الرفع الخاص للطيار، والكوفر المقصود اتثبت عليه بالفعل */
   let pilot = null;
   try {
@@ -694,7 +695,7 @@ function parseTags(raw) {
   }
   try {
    const { ytAccessToken } = await import("./video.js");
-   const token = await ytAccessToken(env, "");
+   const token = await ytAccessToken(env, slot === "main" ? "" : slot);
    const cur = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status,snippet&id=" + encodeURIComponent(vid), { headers: { Authorization: "Bearer " + token } });
    const cd = await cur.json().catch(() => ({}));
    const item = (cd.items || [])[0];
