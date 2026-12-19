@@ -261,4 +261,4 @@ async function runThSlots(env, scheduledTime) {
  }
 }
 
-export { runThSlots, ensureThSchema, generateThArticle, publishThSlot, TH_TOPICS };
+export { runThSlots, ensureThSchema, generateThArticle, generateThCover, publishThSlot, TH_TOPICS };
