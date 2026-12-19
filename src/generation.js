@@ -85,6 +85,7 @@ async function generateAutoContent(env, topic, category) {
 - بعده سطر تحليل قصير بصوت أقوال: ليه المعلومة دي مهمة، أو إيه اللي بيخليها تحصل.
 - آخر سطر قبل الهاشتاجات: سؤال حقيقي واحد للقارئ، إجابته قصيرة (كلمة أو سطر).
 - الطول الكلي للنص بدون الهاشتاجات: من ١٠٠ إلى ٢٠٠ حرف. اقتصد في الكلام، مفيش حشو.
+  السطر الأول حتى ٩٠ حرف، سطر التحليل حتى ٦٠ حرف، والسؤال حتى ٤٠ حرف. عدّ الحروف قبل ما تخرج.
 - ٣ إلى ٥ هاشتاجات سياقية في سطر منفصل في الآخر، مناسبة للموضوع نفسه (مش هاشتاجات عامة زي #معلومات أو #فولو).
 
 ثالثاً: ممنوعات
@@ -121,25 +122,36 @@ ${topNotes || "لا توجد بيانات أداء بعد"}
 أخرج المنشور النهائي فقط.
 `;
 
- const d = await callGemini(env, {
-  systemInstruction: {
-   parts: [{
-    text: "أنت محرر معلوماتي دقيق. الأولوية لصحة المعلومة واختصارها."
-   }]
-  },
-  contents: [{ role: "user", parts: [{ text: prompt }] }],
-  generationConfig: {
-   temperature: 0.35,
-   maxOutputTokens: 1200
-  }
- });
+ const ask = async (extra) => {
+  const d = await callGemini(env, {
+   systemInstruction: {
+    parts: [{
+     text: "أنت محرر معلوماتي دقيق. الأولوية لصحة المعلومة واختصارها."
+    }]
+   },
+   contents: [{ role: "user", parts: [{ text: prompt + (extra || "") }] }],
+   generationConfig: {
+    temperature: 0.35,
+    maxOutputTokens: 800
+   }
+  });
 
- const result = (d.candidates?.[0]?.content?.parts || [])
-  .map(x => x.text || "")
-  .join("")
-  .trim();
+  return (d.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("").trim();
+ };
 
+ /* طول النص بدون سطور الهاشتاجات */
+ const bodyLen = txt => String(txt || "").split("\n")
+  .filter(l => !l.trim().startsWith("#"))
+  .join(" ").replace(/\s+/g, " ").trim().length;
+
+ let result = await ask("");
  if (!result) throw Error("Gemini لم يرجع محتوى");
+
+ /* لو تعدّى ٢٠٠ حرف: محاولة تانية بتعليمات أقصر، وبعدها نقبل اللي عندنا */
+ if (bodyLen(result) > 200) {
+  const shorter = await ask("\n\nملاحظة مهمة: النص اللي قبله كان أطول من ٢٠٠ حرف. اكتب نسخة أقصر: سطرين قصيرين وسؤال، بحد أقصى ١٨٠ حرف بدون الهاشتاجات، واحتفظ بنفس المعلومة والسؤال.");
+  if (shorter && bodyLen(shorter) < bodyLen(result)) result = shorter;
+ }
 
  return stripMd(result);
 }
