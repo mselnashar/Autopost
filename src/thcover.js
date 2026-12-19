@@ -77,7 +77,7 @@ function buildSvg({ title, category, wordmark = "Tech House" }) {
  <rect x="820" y="470" width="240" height="54" rx="27" fill="#d8a531"/>
  <text x="940" y="506" text-anchor="middle" font-family="Tajawal" font-weight="700" font-size="26" fill="#0b1a33">${esc(category || "تقنية")}</text>
 
- <text x="140" y="506" text-anchor="middle" font-family="Tajawal" font-weight="400" font-size="24" fill="#9fb3d1">tech-house-plus.blogspot.com</text>
+ <text x="60" y="506" text-anchor="start" font-family="Tajawal" font-weight="400" font-size="24" fill="#9fb3d1">tech-house-plus.blogspot.com</text>
 </svg>`;
 }
 
