@@ -1418,12 +1418,25 @@ function parseTags(raw) {
   const title = String(body.title || "").trim().slice(0, 150);
   const html = String(body.html || "").trim();
   const labels = Array.isArray(body.labels) ? body.labels.map(x => String(x).trim()).filter(Boolean).slice(0, 8) : [];
-  if (!title || !html) return json({ ok: false, error: "title و html مطلوبان" }, 400);
 
   const { getGoogleToken, getBlogId } = await import("./blog.js");
   const t = await getGoogleToken(env, "th");
   const bid = await getBlogId(env, "th");
   if (!bid) return json({ ok: false, error: "معرّف مدونة Tech-House غير معروف" }, 500);
+
+  /* تعديل تسميات مقال موجود: {id, labels} */
+  if (body.id && !html) {
+   if (!labels.length) return json({ ok: false, error: "labels مطلوبة" }, 400);
+   const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${body.id}`, {
+    method: "PATCH",
+    headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+    body: JSON.stringify({ labels })
+   });
+   const d = await r.json().catch(() => ({}));
+   return json({ ok: r.ok, http: r.status, id: d.id, labels: d.labels || [], url: d.url, error: d.error?.message });
+  }
+
+  if (!title || !html) return json({ ok: false, error: "title و html مطلوبان" }, 400);
 
   const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts`, {
    method: "POST",

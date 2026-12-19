@@ -161,7 +161,8 @@ function normalizeBlogLabels(labels) {
 }
 
 async function publishBlogPost(env, { title, html, labels, published, blog = "" }) {
- labels = normalizeBlogLabels(labels);
+ /* مدونة Tech-House ليها تسمياتها الخاصة — من غير خريطة تسميات أقوال */
+ labels = blog === "th" ? (labels || []).filter(x => x && String(x).trim()).slice(0, 8) : normalizeBlogLabels(labels);
  const token = await getGoogleToken(env, blog);
  const blogId = await getBlogId(env, blog);
  if (!blogId) throw Error("معرّف المدونة غير معروف: " + blog);
