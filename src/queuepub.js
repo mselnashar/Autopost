@@ -956,6 +956,27 @@ function parseTags(raw) {
   return json({ scenario, ms: Date.now() - t0, ...r }, r.ok ? 200 : 500);
  }
 
+ /* تشغيل منشور تلقائي الآن (اختبار) — ?dry=1 يرجّع النص بدون نشر */
+ if (url.pathname === "/api/queue/auto-now" && request.method === "POST") {
+  const dry = url.searchParams.get("dry") === "1";
+  let topic = "", category = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); category = decodeURIComponent(request.headers.get("x-category") || ""); } catch (e) {}
+
+  if (dry) {
+   const auto = await import("./auto.js");
+   if (!topic) { const picked = await auto.pickTopic(env, new Set()); category = picked[0]; topic = picked[1]; }
+   if (!category) category = "عام";
+   const { generateAutoContent } = await import("./generation.js");
+   const content = await generateAutoContent(env, topic, category);
+   return json({ ok: true, dry: true, topic, category, chars: content.length, content });
+  }
+
+  const auto = await import("./auto.js");
+  const fbOnly = request.headers.get("x-fb-only") === "1";
+  await auto.runAutomaticPost(env, Date.now(), true, fbOnly);
+  return json({ ok: true, forced: true, fbOnly });
+ }
+
  if (url.pathname === "/api/queue/gen-test" && request.method === "POST") {
   const { generateTopicImage } = await import("./images.js");
   try { const i = await generateTopicImage(env, url.searchParams.get("topic") || "حفر قناة السويس"); return json({ ok: true, url: i.url }); }

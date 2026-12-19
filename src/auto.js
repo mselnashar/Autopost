@@ -99,7 +99,7 @@ function autoDraftEnabled(env) {
  return v === "1" || v === "true" || v === "yes";
 }
 
-async function runAutomaticPost(env, scheduledTime) {
+async function runAutomaticPost(env, scheduledTime, force = false, fbOnly = false) {
  await ensureAutoSchema(env.DB);
 
  const setting = await env.DB.prepare(
@@ -112,7 +112,7 @@ async function runAutomaticPost(env, scheduledTime) {
 
  const hours = await getHours(env);
 
- if (slot.minute !== 0 || !hours.includes(slot.hour)) return;
+ if (!force && (slot.minute !== 0 || !hours.includes(slot.hour))) return;
 
  try {
   await env.DB.prepare(
@@ -190,6 +190,9 @@ async function runAutomaticPost(env, scheduledTime) {
 
   let content = await generateAutoContent(env, topic, category);
 
+  /* حارس: أي ملاحظة داخلية (تعذر/فشل/خطأ) ما توصلش لنص منشور منشور */
+  content = content.replace(/\s*\((?:تعذر|فشل|خطأ)[^)]*\)/g, "").trim();
+
   if (blog) content += "\n\n📖 اقرأ المقال كاملاً: " + blog.url;
   const channelText = content;
   content += "\n\n📢 قناتنا على تليجرام: " + TG_CHANNEL_LINK;
@@ -249,7 +252,7 @@ async function runAutomaticPost(env, scheduledTime) {
   const retryNote = pubRes.attempts.length ? " (بعد إعادة محاولة: " + pubRes.attempts.join("؛ ") + ")" : "";
 
   /* المنصات الإضافية المفعّلة — فشلها لا يؤثر على المنشور */
-  const extras = await publishExtraPlatforms(env, content, logoImage);
+  const extras = fbOnly ? { results: {}, note: " (اختبار: فيسبوك فقط)" } : await publishExtraPlatforms(env, content, logoImage);
 
   /* تحديث حالة المنشور */
   await env.DB.prepare(
