@@ -948,11 +948,16 @@ function parseTags(raw) {
 
  /* قناة يوتيوب (قراءة فقط) */
  if (url.pathname === "/api/queue/yt-channel" && request.method === "GET") {
+  /* ?slot= : القناة اللي توكن الخانة دي مربوط بيها (قراءة فقط) — بيستخدمها تأكيد القناة قبل الرفع */
   const { ytAccessToken } = await import("./video.js");
-  const t = await ytAccessToken(env);
+  let slot = String(url.searchParams.get("slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  let t;
+  try { t = await ytAccessToken(env, slot); }
+  catch (e) { return json({ ok: false, slot: slot || "main", items: [], error: String(e.message || e).slice(0, 300) }, 400); }
   const r = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { headers: { Authorization: "Bearer " + t } });
   const d = await r.json();
-  return json({ http: r.status, items: (d.items || []).map(x => ({ id: x.id, title: x.snippet?.title, customUrl: x.snippet?.customUrl })), error: d.error?.message });
+  return json({ ok: r.ok, http: r.status, slot: slot || "main", items: (d.items || []).map(x => ({ id: x.id, title: x.snippet?.title, customUrl: x.snippet?.customUrl })), error: d.error?.message });
  }
 
  /* قائمة كل فيديوهات القناة وحالتها (قراءة فقط) — GET /api/queue/yt-list?slot=&max= */
