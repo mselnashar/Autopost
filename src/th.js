@@ -172,7 +172,7 @@ async function generateThCover(env, topic) {
  if (!b64) throw Error("لم يرجع نموذج الصور صورة");
 
  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
- const key = "th-cover-" + crypto.randomUUID() + ".jpg";
+ const key = "gen-" + crypto.randomUUID() + ".jpg";
  await env.MEDIA.put(key, bin, { httpMetadata: { contentType: "image/jpeg" } });
 
  return { url: "https://aqwal-bot.mselnashar.workers.dev/media/" + key, key };
