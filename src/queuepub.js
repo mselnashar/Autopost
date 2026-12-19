@@ -986,6 +986,10 @@ function parseTags(raw) {
    topic = row?.topic || "إزاي كابل الشحن بيعرف إنه موصول صح؟";
   }
   const category = "الهواتف والأجهزة";
+  if (url.searchParams.get("cover") === "1") {
+   const cover = await th.generateThCover(env, topic);
+   return json({ ok: true, topic, cover: cover.url });
+  }
   if (dry) {
    const art = await th.generateThArticle(env, topic, category);
    return json({ ok: true, dry: true, topic, title: art.title, words: art.words, bodyHead: art.body.slice(0, 400) });
@@ -1423,6 +1427,22 @@ function parseTags(raw) {
   const t = await getGoogleToken(env, "th");
   const bid = await getBlogId(env, "th");
   if (!bid) return json({ ok: false, error: "معرّف مدونة Tech-House غير معروف" }, 500);
+
+  /* استبدال صورة الغلاف في مقال موجود: {id, replaceImage: "https://..."} */
+  if (body.id && body.replaceImage) {
+   const img = String(body.replaceImage).trim();
+   if (!/^https:\/\/[^\s"<>]+$/.test(img)) return json({ ok: false, error: "replaceImage لازم رابط https" }, 400);
+   const cur = await (await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${body.id}`, { headers: { Authorization: "Bearer " + t } })).json();
+   if (!cur.id) return json({ ok: false, error: "المقال غير موجود" }, 404);
+   const next = String(cur.content || "").replace(/<img[^>]*src="[^"]*"[^>]*>/i, '<img src="' + img + '" alt="" style="max-width:100%;height:auto;border-radius:8px">');
+   const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${body.id}`, {
+    method: "PATCH",
+    headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+    body: JSON.stringify({ content: next })
+   });
+   const d = await r.json().catch(() => ({}));
+   return json({ ok: r.ok, http: r.status, id: d.id, url: d.url, changed: next !== cur.content, error: d.error?.message });
+  }
 
   /* تعديل مقال موجود: {id, labels} للتسميات، أو {id, html} للمحتوى */
   if (body.id && (!html || body.patch)) {
