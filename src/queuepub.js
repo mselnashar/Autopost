@@ -955,6 +955,45 @@ function parseTags(raw) {
   return json({ http: r.status, items: (d.items || []).map(x => ({ id: x.id, title: x.snippet?.title, customUrl: x.snippet?.customUrl })), error: d.error?.message });
  }
 
+ /* قائمة كل فيديوهات القناة وحالتها (قراءة فقط) — GET /api/queue/yt-list?slot=&max= */
+ if (url.pathname === "/api/queue/yt-list" && request.method === "GET") {
+  let slot = String(url.searchParams.get("slot") || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (slot === "main") slot = "";
+  try {
+   const { ytAccessToken } = await import("./video.js");
+   const token = await ytAccessToken(env, slot);
+   const ch = await fetch("https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true", { headers: { Authorization: "Bearer " + token } });
+   const cd = await ch.json().catch(() => ({}));
+   const uploads = cd.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+   if (!uploads) return json({ ok: false, http: ch.status, error: cd.error?.message || "مفيش uploads playlist" }, 502);
+   const max = Math.min(Number(url.searchParams.get("max") || 50), 200);
+   const ids = [];
+   let pageToken = "";
+   while (ids.length < max) {
+    const u = "https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=" + uploads + (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
+    const r = await fetch(u, { headers: { Authorization: "Bearer " + token } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message }, 502);
+    for (const it of d.items || []) { const v = it.contentDetails?.videoId; if (v) ids.push(v); }
+    pageToken = d.nextPageToken || "";
+    if (!pageToken) break;
+   }
+   const out = [];
+   for (let i = 0; i < ids.length; i += 50) {
+    const batch = ids.slice(i, i + 50);
+    const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status,contentDetails&id=" + batch.join(","), { headers: { Authorization: "Bearer " + token } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message }, 502);
+    for (const x of d.items || []) out.push({ id: x.id, title: x.snippet?.title, publishedAt: x.snippet?.publishedAt,
+      privacy: x.status?.privacyStatus, publishAt: x.status?.publishAt || null, uploadStatus: x.status?.uploadStatus,
+      duration: x.contentDetails?.duration, definition: x.contentDetails?.definition });
+   }
+   return json({ ok: true, slot: slot || "main", count: out.length, items: out });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* قائمة المقالات مع التسميات (قراءة فقط) */
  if (url.pathname === "/api/queue/blog-list" && request.method === "GET") {
   const t = await getGoogleToken(env);

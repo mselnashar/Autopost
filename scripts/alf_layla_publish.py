@@ -168,6 +168,7 @@ PUBLISHING_FILES = {
     "queue/alf-layla/BACKUP.md": "README.md",
     "worker/wrangler.jsonc": "wrangler.jsonc",
     "worker/src/queuepub.js": "src/queuepub.js",
+    "worker/src/api.js": "src/api.js",
     "worker/test/pilot_guard.test.mjs": "test/pilot_guard.test.mjs",
     "worker/test/yt_upload_privacy.test.mjs": "test/yt_upload_privacy.test.mjs",
 }
