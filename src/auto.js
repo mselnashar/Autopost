@@ -112,7 +112,11 @@ async function runAutomaticPost(env, scheduledTime, force = false, fbOnly = fals
 
  const hours = await getHours(env);
 
- if (!force && (slot.minute !== 0 || !hours.includes(slot.hour))) return;
+ /* ساعات بتشتغل عند الدقيقة ٣٠ بدل :٠٠ (مثال: بوست المساء ٨:٣٠) */
+ const HALF_HOUR_SLOTS = { 20: 30 };
+ const wantMinute = HALF_HOUR_SLOTS[slot.hour] ?? 0;
+
+ if (!force && (slot.minute !== wantMinute || !hours.includes(slot.hour))) return;
 
  try {
   await env.DB.prepare(
