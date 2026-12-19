@@ -158,16 +158,26 @@ async function generateThArticle(env, topic, category) {
 async function generateThCover(env, topic) {
  if (!env.AI || !env.MEDIA) throw Error("توليد الصور غير مفعّل");
 
- let en = "";
- try { en = await topicToEnglish(env, topic); } catch (e) {}
+ /* وصف إنجليزي للصورة: الموضوع نفسه، مش ترجمة حرفية.
+    من غيره flux بيرسم أشكال مجردة ملهاش علاقة بالمقال. */
+ let scene = "";
+ try {
+  scene = await geminiText(
+   env,
+   "You write short English image prompts for a tech blog cover. Reply with the scene description only.",
+   "Describe in one sentence (max 18 words) the concrete objects and setting of this tech article topic, in English, no text in the image: " + topic,
+   200, 0.3
+  );
+  scene = String(scene || "").replace(/\s+/g, " ").replace(/["\n]/g, " ").trim().slice(0, 220);
+ } catch (e) {}
 
  const prompt =
-  "Premium tech editorial 3D illustration. Deep navy blue gradient background (#0b1a33 to #12294d) " +
-  "with a very subtle vignette. Glossy dark-navy and gold 3D objects, soft rim lighting, faint reflection on a dark floor. " +
-  "Clean, minimal, centered composition, cinematic lighting, no text, no letters, no logos, no watermark. Subject: " +
-  (en || topic);
+  "Premium tech editorial 3D illustration, wide 16:9 composition. Deep navy blue gradient background with a very subtle vignette. " +
+  "Glossy dark-navy and gold 3D objects, soft rim lighting, faint reflection on a dark floor, clean and minimal. " +
+  "Absolutely no text, no letters, no numbers, no logos, no watermarks, no typography. Scene: " +
+  (scene || topic);
 
- const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+ const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4, width: 1344, height: 768 });
  const b64 = res?.image;
  if (!b64) throw Error("لم يرجع نموذج الصور صورة");
 
