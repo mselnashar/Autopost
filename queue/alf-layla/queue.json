@@ -1,7 +1,7 @@
 {
  "channel": "أقوال",
  "channel_id": "UC9BlY3wJMZQLBI72DlVGsHw",
- "slot": "12:00 / 16:00 / 21:00 Africa/Cairo",
+ "slot": "12:00 / 16:00 Africa/Cairo",
  "publish_at_utc": "14:00:00Z",
  "episodes": [
   {
@@ -38,73 +38,94 @@
   },
   {
    "night": 2,
-   "videoId": "P-6YP-5f868",
+   "videoId": "GFzaa8w2myQ",
    "publishAt": "2026-12-20T10:00:00Z",
    "title": "الغزالة اللي قاعدة جنب الشيخ؟ دي مراته · ألف ليلة وليلة · الليلة الثانية",
-   "masterSha256": "934df631c71495fd63a1ca45a5c768c644aa33d262a1fb1a207fb7c8de509ea5",
+   "style": "v3",
+   "masterSha256": "6d3a99dea50474d1b771447512f5b68c547c73324b943fcb7e78fee1cb5cceb5",
    "coverSha256": "aeb857a823da2450cbc8f0166c38598f9490a5b84c7e7223f36fbab03f6ed768",
    "coverCheck": {
-    "max": {
-     "mean": 5.18,
-     "within12": 89.7,
-     "size": [
-      405,
-      720
-     ]
-    },
-    "sa": null,
-    "note": "shortsAspectRatio asset لم يكن متاح وقت الجدولة؛ maxres اتأكد (5.18 / 89.7%) وإطار الفيديو 62.26 / 20.4%. يُعاد الفحص اليومي."
-   },
-   "archived": {
-    "ok": true,
-    "path": "pilot/alf-layla/ep02-v2-master",
-    "commit": "db03275"
-   },
-   "at": "2026-12-18T21:37:45Z"
-  },
-  {
-   "night": 3,
-   "videoId": "gIsN0tIcP8Y",
-   "publishAt": "2026-12-20T14:00:00Z",
-   "title": "أخواته رموه في البحر… فبقوا كلبتين سود · ألف ليلة وليلة · الليلة الثالثة",
-   "masterSha256": "9a178fb9e094c95484d6717d592196d55a77b3136e62bec1f518b9d16cbf9d15",
-   "coverSha256": "bbaae9c7b9b5fd9dcc37a0fc3b2e1d3b9ae142b20db1c523b562131f237a6ffa",
-   "coverCheck": {
     "sa": {
-     "mean": 1.95,
-     "within12": 98.2,
+     "mean": 1.73,
+     "within12": 96.7,
      "size": [
       1080,
       1920
      ]
     },
     "max": {
-     "mean": 5.87,
-     "within12": 87.6,
+     "diff": 3.18,
      "size": [
-      405,
+      1280,
       720
      ]
-    }
-   },
-   "archived": {
-    "ok": true,
-    "path": "pilot/alf-layla/ep03-v2-master",
-    "commit": null
-   },
-   "at": "2026-12-18T23:29:00Z",
-   "moves": [
-    {
-     "from": "2026-12-21T14:00:00Z",
-     "to": "2026-12-20T10:00:00Z",
-     "at": "2026-12-18T23:30:00Z"
     },
-    {
-     "from": "2026-12-20T10:00:00Z",
-     "to": "2026-12-20T14:00:00Z",
-     "at": "2026-12-18T21:32:11Z"
-    }
-   ]
+    "note": "الفحص من الأصول الموقّعة من الـAPI (private مش بيخدم روابط i.ytimg المجردة)"
+   },
+   "state": "private + scheduled",
+   "at": "2026-12-19T08:04:00Z",
+   "replaced": {
+    "videoId": "P-6YP-5f868",
+    "deletedAt": "2026-12-19T08:04:00Z",
+    "note": "الفيديو القديم اتحذف بعد ما الجديد اتجدول واتأكد"
+   }
+  },
+  {
+   "night": 3,
+   "videoId": "G2zYAzAkUUs",
+   "publishAt": "2026-12-20T14:00:00Z",
+   "title": "أخواته رموه في البحر… فبقوا كلبتين سود · ألف ليلة وليلة · الليلة الثالثة",
+   "style": "v3",
+   "masterSha256": "4401b4e16fc03eb41eb5bc4f1456e2160ae6605fa7558ce0e0c063790f24bfd2",
+   "coverSha256": "bbaae9c7b9b5fd9dcc37a0fc3b2e1d3b9ae142b20db1c523b562131f237a6ffa",
+   "coverCheck": {
+    "sa": {
+     "mean": 1.95,
+     "within12": 95.6,
+     "size": [
+      1080,
+      1920
+     ]
+    },
+    "max": {
+     "diff": 3.37,
+     "size": [
+      1280,
+      720
+     ]
+    },
+    "note": "الفحص من الأصول الموقّعة من الـAPI (private مش بيخدم روابط i.ytimg المجردة)"
+   },
+   "state": "private + scheduled",
+   "at": "2026-12-19T08:04:00Z",
+   "replaced": {
+    "videoId": "gIsN0tIcP8Y",
+    "deletedAt": "2026-12-19T08:04:00Z",
+    "note": "الفيديو القديم اتحذف بعد ما الجديد اتجدول واتأكد"
+   },
+   "moves": []
+  },
+  {
+   "night": 4,
+   "videoId": "SMVXHIWiD_c",
+   "publishAt": "2026-12-21T10:00:00Z",
+   "title": "اتحوّل كلب… فلما رجع، حوّل مراته بغلة · ألف ليلة وليلة · الليلة الرابعة",
+   "style": "v3",
+   "masterSha256": "0a5e39c5041abc8bc12704269dbf7d032bbf8bd00a5f3306deb2c21631ed0470",
+   "coverSha256": "8574ba0cc1e35cecd661f419140484dfd3fab03772c7b585ecc094b21136184c",
+   "coverCheck": {
+    "sa": null,
+    "max": {
+     "diff": 2.94,
+     "size": [
+      1280,
+      720
+     ]
+    },
+    "note": "shortsAspectRatio لسه ما اتولّدش وقت الفحص — الحكم من maxres الموقّع (2.94)"
+   },
+   "state": "private + scheduled",
+   "at": "2026-12-19T08:04:00Z"
   }
  ]
 }
