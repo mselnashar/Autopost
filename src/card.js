@@ -39,11 +39,13 @@ function buildSvg({ title, summary, category, photo, logo }) {
  const tLines = wrap(title, Math.floor(880 / (tSize * 0.40)), 3);
  const sLines = wrap(String(summary || "").replace(/[\s.،:؛]+$/, ""), 40, 3);
 
- const tY0 = 790;
+ /* كروت الكاروسيل بتبقى بدون صورة: نرفع الكتلة لفوق عشان ميبقاش فيه فراغ كبير */
+ const tY0 = photo ? 790 : 470;
  const tSvg = tLines.map((l, i) => `<text x="540" y="${tY0 + i * (tSize * 1.28)}" text-anchor="middle" direction="rtl" font-family="Amiri" font-weight="700" font-size="${tSize}" fill="#eedda3">${esc(l)}</text>`).join("");
  const sY0 = tY0 + tLines.length * tSize * 1.28 + 40;
  const sSvg = sLines.map((l, i) => `<text x="540" y="${sY0 + i * 64}" text-anchor="middle" direction="rtl" font-family="Tajawal" font-size="40" fill="#e8edf5">${esc(l)}</text>`).join("");
  const lineY = Math.min(1180, sY0 + sLines.length * 64 + 10);
+ const footY = photo ? 1243 : 1180;
 
  const photoSvg = photo
   ? `<clipPath id="pc"><rect x="120" y="210" width="840" height="470" rx="10"/></clipPath>
@@ -69,8 +71,8 @@ ${photoSvg}
 ${tSvg}
 ${sSvg}
 <line x1="420" y1="${lineY}" x2="660" y2="${lineY}" stroke="#c9a45c" stroke-opacity=".8" stroke-width="2"/>
-<text x="540" y="1243" text-anchor="middle" font-family="Tajawal" font-size="32" fill="#c9a45c" direction="rtl">اقرأ المقال كاملاً على المدونة</text>
-<text x="540" y="1290" text-anchor="middle" font-family="Tajawal" font-weight="700" font-size="34" fill="#eedda3" direction="ltr">aqwwaal.blogspot.com</text>
+<text x="540" y="${footY}" text-anchor="middle" font-family="Tajawal" font-size="32" fill="#c9a45c" direction="rtl">اقرأ المقال كاملاً على المدونة</text>
+<text x="540" y="${footY + 47}" text-anchor="middle" font-family="Tajawal" font-weight="700" font-size="34" fill="#eedda3" direction="ltr">aqwwaal.blogspot.com</text>
 </svg>`;
 }
 
