@@ -4,18 +4,15 @@
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import tajawalReg from "./assets/tajawal-regular.ttf";
 import tajawalBold from "./assets/tajawal-bold.ttf";
-import { Resvg } from "@resvg/resvg-wasm";
+import { Resvg, initWasm } from "@resvg/resvg-wasm";
 
 const W = 1200;
 const H = 630;
 
 let ready = null;
 
-function initWasm(w) {
- if (!ready) ready = WebAssembly.compile(w).then(m => {
-  Resvg.initWasm(() => m);
-  return true;
- }).catch(e => { ready = null; throw e; });
+function boot(w) {
+ if (!ready) ready = initWasm(w).catch(e => { ready = null; throw e; });
  return ready;
 }
 
@@ -85,7 +82,7 @@ function buildSvg({ title, category, wordmark = "Tech House" }) {
 }
 
 async function renderThCover({ title, category, wordmark }) {
- await initWasm(wasm);
+ await boot(wasm);
  const svg = buildSvg({ title, category, wordmark });
  const r = new Resvg(svg, {
   font: { fontBuffers: [new Uint8Array(tajawalReg), new Uint8Array(tajawalBold)], defaultFontFamily: "Tajawal", loadSystemFonts: false },
