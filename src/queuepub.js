@@ -974,6 +974,26 @@ function parseTags(raw) {
  }
 
  /* تشغيل منشور تلقائي الآن (اختبار) — ?dry=1 يرجّع النص بدون نشر */
+ /* كاروسيل إنستجرام: POST /api/queue/ig-carousel {urls:[...], caption, publish?:bool} */
+ if (url.pathname === "/api/queue/ig-carousel" && request.method === "POST") {
+  let body = {};
+  try { body = await request.json(); } catch (e) {}
+  const urls = Array.isArray(body.urls) ? body.urls.filter(u => /^https:\/\//.test(String(u))) : [];
+  if (urls.length < 2) return json({ ok: false, error: "urls مطلوبة (٢ على الأقل)" }, 400);
+  try {
+   const { igCreateCarousel, igWaitReady, igPublishContainer } = await import("./video.js");
+   const made = await igCreateCarousel(env, urls, String(body.caption || ""));
+   if (body.publish === true) {
+    await igWaitReady(env, made.creation_id);
+    const mediaId = await igPublishContainer(env, made.creation_id);
+    return json({ ok: true, published: true, media_id: mediaId, children: made.children.length });
+   }
+   return json({ ok: true, published: false, creation_id: made.creation_id, children: made.children.length });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* كارت كاروسيل (هوية أقوال) بدون صورة: x-title, x-summary, x-category — بيرجّع رابط PNG */
  if (url.pathname === "/api/queue/carousel-card" && request.method === "POST") {
   let title = "", summary = "", category = "";

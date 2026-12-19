@@ -260,6 +260,38 @@ async function igCreateContainer(env, videoUrl, caption, coverUrl) {
  return { creation_id: md.id, base, token };
 }
 
+/* كاروسيل إنستجرام: عناصر صور + حاوية كاروسيل (بدون نشر) */
+async function igCreateCarousel(env, urls, caption) {
+ const { base, token, id: ig } = await igContext(env);
+ const children = [];
+
+ for (const u of (urls || []).slice(0, 10)) {
+  const r = await fetch(`${base}/${ig}/media`, {
+   method: "POST",
+   body: new URLSearchParams({ image_url: u, is_carousel_item: "true", access_token: token })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.id) throw Error("تعذر إنشاء عنصر كاروسيل: " + String(d.error?.message || r.status).slice(0, 160));
+  children.push(d.id);
+ }
+
+ if (children.length < 2) throw Error("الكاروسيل محتاج عنصرين على الأقل");
+
+ const c = await fetch(`${base}/${ig}/media`, {
+  method: "POST",
+  body: new URLSearchParams({
+   media_type: "CAROUSEL",
+   children: children.join(","),
+   caption: truncate(caption || "", 2200),
+   access_token: token
+  })
+ });
+ const cd = await c.json().catch(() => ({}));
+ if (!c.ok || !cd.id) throw Error("تعذر إنشاء الكاروسيل: " + String(cd.error?.message || c.status).slice(0, 160));
+
+ return { creation_id: cd.id, children, base, token };
+}
+
 async function igWaitReady(env, creationId) {
  const { base, token } = await igContext(env);
  let ready = false;
@@ -669,6 +701,6 @@ async function videoPlatformsStatus(env) {
 export {
  publishVideoPlatforms, videoPlatformsStatus, checkVideoPlatformsHealth,
  publishVideoToYouTube, publishVideoToInstagram, publishVideoToX, publishVideoToTikTok,
- igCreateContainer, igWaitReady, igPublishContainer,
+ igCreateContainer, igWaitReady, igPublishContainer, igCreateCarousel,
  ytAccessToken, getSetting, setSetting, ytConfigured, ttConfigured, igContext, refreshIgToken
 };
