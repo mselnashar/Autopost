@@ -974,6 +974,42 @@ function parseTags(raw) {
  }
 
  /* تشغيل منشور تلقائي الآن (اختبار) — ?dry=1 يرجّع النص بدون نشر */
+ /* رابط إنستجرام (permalink/shortcode) لإيصال: GET /api/queue/ig-permalink?number=N أو ?all=1 */
+ if (url.pathname === "/api/queue/ig-permalink" && request.method === "GET") {
+  try {
+   await env.DB.prepare("ALTER TABLE video_receipts ADD COLUMN permalink TEXT").run().catch(() => {});
+   const number = Number(url.searchParams.get("number") || 0);
+   const all = url.searchParams.get("all") === "1";
+
+   const rows = all
+    ? (await env.DB.prepare("SELECT number,remote_id FROM video_receipts WHERE platform='instagram' AND remote_id IS NOT NULL AND (permalink IS NULL OR permalink='') ORDER BY number DESC LIMIT 40").all()).results || []
+    : number
+     ? (await env.DB.prepare("SELECT number,remote_id FROM video_receipts WHERE platform='instagram' AND number=? AND remote_id IS NOT NULL").bind(number).all()).results || []
+     : [];
+
+   if (!rows.length) return json({ ok: true, updated: 0 });
+
+   const { igContext } = await import("./video.js");
+   const { base, token } = await igContext(env);
+   const out = [];
+
+   for (const r of rows) {
+    const res = await fetch(`${base}/${r.remote_id}?fields=permalink,shortcode&access_token=${encodeURIComponent(token)}`);
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d.permalink) {
+     await env.DB.prepare("UPDATE video_receipts SET permalink=? WHERE number=? AND platform='instagram'").bind(d.permalink, r.number).run().catch(() => {});
+     out.push({ number: r.number, permalink: d.permalink });
+    } else {
+     out.push({ number: r.number, error: String(d.error?.message || res.status).slice(0, 120) });
+    }
+   }
+
+   return json({ ok: true, updated: out.filter(x => x.permalink).length, results: out });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  /* كاروسيل إنستجرام: POST /api/queue/ig-carousel {urls:[...], caption, publish?:bool} */
  if (url.pathname === "/api/queue/ig-carousel" && request.method === "POST") {
   let body = {};
