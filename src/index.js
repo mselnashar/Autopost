@@ -15,7 +15,7 @@
 /* نقطة الدخول: الجدولة، قائمة انتظار النشر، وطلبات HTTP */
 
 import { applyWikiUA } from "./images.js";
-import { runAutomaticPost, runDueScheduledPosts, topUpTopicsIfNeeded } from "./auto.js";
+import { runAutomaticPost, runDueScheduledPosts, topUpTopicsIfNeeded, processBlogRetries } from "./auto.js";
 import { scanAnalytics } from "./analytics.js";
 import { checkVideoPlatformsHealth } from "./video.js";
 import { handleRequest } from "./api.js";
@@ -42,6 +42,7 @@ export default {
   } else {
    ctx.waitUntil(runAutomaticPost(env, event.scheduledTime));
    ctx.waitUntil(runDueScheduledPosts(env));
+   ctx.waitUntil(processBlogRetries(env));
    ctx.waitUntil(topUpTopicsIfNeeded(env).catch(() => {}));
    ctx.waitUntil(scanAnalytics(env));
    ctx.waitUntil(checkVideoPlatformsHealth(env));
@@ -58,6 +59,13 @@ export default {
    if (body.type === "auto-slot") {
     await runAutomaticPost(env, body.scheduledTime || Date.now());
     await runDueScheduledPosts(env);
+
+    /* إعادة محاولة مقالات المدونة اللي فشلت — لا توقف النشر لو فشلت */
+    try {
+     await processBlogRetries(env);
+    } catch (e) {
+     console.log("blog retry:", e.message);
+    }
 
     /* توسيع قائمة المواضيع — لا يوقف النشر لو فشل */
     try {

@@ -176,6 +176,15 @@ async function runAutomaticPost(env, scheduledTime) {
     blogNote = " + مقال: " + blog.url;
    } catch (e) {
     blogNote = " (تعذر نشر المقال: " + String(e.message || e).slice(0, 150) + ")";
+
+    /* المقال مايتلغيش: يتسجل في طابور إعادة المحاولة ويتنفذ لوحده بعد شوية */
+    try {
+     await env.DB.prepare(
+      "INSERT INTO blog_retry (topic,category,next_at,last_error) VALUES (?,?,datetime('now','+45 minutes'),?)"
+     ).bind(topic, category, String(e.message || e).slice(0, 400)).run();
+    } catch (e2) {
+     console.log("blog_retry insert:", e2.message);
+    }
    }
   }
 
@@ -670,4 +679,48 @@ async function topUpTopicsIfNeeded(env) {
  }
 }
 
-export { pickTopic, autoDraftEnabled, runAutomaticPost, publishStoredPost, runDueScheduledPosts, topUpTopicsIfNeeded, topicPoolStats, publishWithFallbacks };
+/* ---------- إعادة محاولة مقالات المدونة الفاشلة ----------
+   أي مقال فشل وقته بيتسجل في blog_retry؛ الدورة الساعية بتحاول تاني كل ٤٥ دقيقة،
+   وبعد ٦ محاولات بتوقف وتبلّغ. عشان ازدحام النموذج ماياكلش سلوت المدونة. */
+async function processBlogRetries(env) {
+ try {
+  await ensureAutoSchema(env.DB);
+
+  const rows = (await env.DB.prepare(
+   "SELECT id,topic,category,tries FROM blog_retry WHERE next_at <= datetime('now') AND tries < 6 ORDER BY id LIMIT 3"
+  ).all()).results || [];
+
+  for (const r of rows) {
+   try {
+    const article = await generateArticle(env, r.topic, r.category || "عام");
+    let image = null;
+    try { image = await findWorkingImage(env, r.topic); } catch (e) {}
+
+    const blog = await publishBlogPost(env, {
+     title: article.title,
+     html: buildBlogHtml(article.body, image),
+     labels: [r.category || "عام"]
+    });
+
+    await env.DB.prepare("DELETE FROM blog_retry WHERE id=?").bind(r.id).run();
+
+    await notify(env, "📰 مقال كان فاشل ونزل بعد إعادة المحاولة\nالموضوع: " + r.topic + "\n" + blog.url).catch(() => {});
+   } catch (e) {
+    const tries = Number(r.tries || 0) + 1;
+    const msg = String(e.message || e).slice(0, 400);
+
+    await env.DB.prepare(
+     "UPDATE blog_retry SET tries=?, next_at=datetime('now',?), last_error=? WHERE id=?"
+    ).bind(tries, tries >= 6 ? "+3650 days" : "+45 minutes", msg, r.id).run();
+
+    if (tries >= 6) {
+     await notify(env, "❌ مقال المدونة فشل ٦ مرات ووقفنا المحاولة\nالموضوع: " + r.topic + "\nالسبب: " + msg.slice(0, 250)).catch(() => {});
+    }
+   }
+  }
+ } catch (e) {
+  console.log("blog retry:", e.message);
+ }
+}
+
+export { pickTopic, autoDraftEnabled, runAutomaticPost, publishStoredPost, runDueScheduledPosts, topUpTopicsIfNeeded, topicPoolStats, publishWithFallbacks, processBlogRetries };

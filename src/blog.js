@@ -24,24 +24,36 @@ const googleClient = env => ({
 
 const blogConfigured = env => { const c = googleClient(env); return !!(c.id && c.secret); };
 
-let googleToken = { value: "", exp: 0 };
+/* كاش التوكن لكل مدونة على حدة ("" = المدونة الأساسية أقوال، "th" = Tech-House) */
+const googleTokens = {};
 
-async function blogRefreshToken(env) {
+/* معرّفات المدونات المعروفة: الأساسية تُقرأ من الإعدادات، والتانية معرّفها ثابت */
+const BLOG_IDS = { th: "1605726467668277941" };
+
+async function blogRefreshToken(env, slot = "") {
  await ensureAutoSchema(env.DB);
+
+ if (slot) {
+  const r = await env.DB.prepare("SELECT value FROM auto_settings WHERE key=?")
+   .bind("blog_refresh_token_" + slot).first();
+  if (r?.value) return r.value;
+ }
+
  const r = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='blog_refresh_token'").first();
  return r?.value || env.GOOGLE_REFRESH_TOKEN || "";
 }
 
-async function getGoogleToken(env) {
+async function getGoogleToken(env, slot = "") {
  if (!blogConfigured(env)) {
   throw Error("إعدادات جوجل غير مكتملة (عميل جوجل)");
  }
 
- const refresh = await blogRefreshToken(env);
+ const refresh = await blogRefreshToken(env, slot);
  if (!refresh) throw Error("المدونة غير مربوطة بعد (لا يوجد رمز تحديث): افتح رابط ربط بلوجر");
  const client = googleClient(env);
 
- if (googleToken.value && Date.now() < googleToken.exp) return googleToken.value;
+ const cachedTok = googleTokens[slot] || null;
+ if (cachedTok && cachedTok.value && Date.now() < cachedTok.exp) return cachedTok.value;
 
  const r = await fetch("https://oauth2.googleapis.com/token", {
   method: "POST",
@@ -62,18 +74,25 @@ async function getGoogleToken(env) {
   );
  }
 
- googleToken = {
+ googleTokens[slot] = {
   value: d.access_token,
   exp: Date.now() + (Number(d.expires_in || 3600) - 120) * 1000
  };
 
- return googleToken.value;
+ return googleTokens[slot].value;
 }
 
-async function getBlogId(env) {
- if (env.BLOG_ID) return String(env.BLOG_ID);
+async function getBlogId(env, slot = "") {
+ if (!slot && env.BLOG_ID) return String(env.BLOG_ID);
 
  await ensureAutoSchema(env.DB);
+
+ if (slot) {
+  if (env.BLOG_ID_TH && slot === "th") return String(env.BLOG_ID_TH);
+  const own = await env.DB.prepare("SELECT value FROM auto_settings WHERE key=?")
+   .bind("blog_id_" + slot).first();
+  return own?.value || BLOG_IDS[slot] || "";
+ }
 
  const cached = await env.DB.prepare(
   "SELECT value FROM auto_settings WHERE key='blog_id'"
@@ -141,10 +160,11 @@ function normalizeBlogLabels(labels) {
  return out.length ? out : ["الثقافة والعلوم"];
 }
 
-async function publishBlogPost(env, { title, html, labels, published }) {
+async function publishBlogPost(env, { title, html, labels, published, blog = "" }) {
  labels = normalizeBlogLabels(labels);
- const token = await getGoogleToken(env);
- const blogId = await getBlogId(env);
+ const token = await getGoogleToken(env, blog);
+ const blogId = await getBlogId(env, blog);
+ if (!blogId) throw Error("معرّف المدونة غير معروف: " + blog);
 
  const r = await fetch(
   `https://www.googleapis.com/blogger/v3/blogs/${blogId}/posts`,

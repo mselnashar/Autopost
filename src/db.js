@@ -113,6 +113,11 @@ async function ensureAutoSchema(DB) {
   "INSERT OR IGNORE INTO auto_settings (key,value) VALUES ('blog_hours','')"
  ).run();
 
+ /* طابور إعادة محاولة مقالات المدونة اللي فشلت (ازدحام النموذج مثلًا) */
+ await DB.prepare(
+  "CREATE TABLE IF NOT EXISTS blog_retry (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, category TEXT, tries INTEGER DEFAULT 0, next_at DATETIME DEFAULT CURRENT_TIMESTAMP, last_error TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
+ ).run();
+
  await DB.prepare(
   "INSERT OR IGNORE INTO auto_settings (key,value) VALUES ('use_builtin','1')"
  ).run();

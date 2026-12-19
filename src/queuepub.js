@@ -1352,6 +1352,40 @@ function parseTags(raw) {
   return json({ ok: true, title: article.title, url: blog.url, labels, words: article.body.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length, image: image ? image.url.split("/").pop().split("?")[0].slice(0, 80) : null });
  }
 
+ /* نشر مقال جاهز على مدونة Tech-House كما هو (العنوان والـHTML والتسميات من المتصل).
+    الجسم JSON: {title, html, labels?, draft?} — بيرجع id والرابط. */
+ if (url.pathname === "/api/queue/blog-th-publish" && request.method === "POST") {
+  let body = {};
+  try { body = await request.json(); } catch (e) {}
+  const title = String(body.title || "").trim().slice(0, 150);
+  const html = String(body.html || "").trim();
+  const labels = Array.isArray(body.labels) ? body.labels.map(x => String(x).trim()).filter(Boolean).slice(0, 8) : [];
+  if (!title || !html) return json({ ok: false, error: "title و html مطلوبان" }, 400);
+
+  const { getGoogleToken, getBlogId } = await import("./blog.js");
+  const t = await getGoogleToken(env, "th");
+  const bid = await getBlogId(env, "th");
+  if (!bid) return json({ ok: false, error: "معرّف مدونة Tech-House غير معروف" }, 500);
+
+  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts`, {
+   method: "POST",
+   headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+   body: JSON.stringify({ kind: "blogger#post", title, content: html, labels, ...(body.draft ? { status: "draft" } : {}) })
+  });
+  const d = await r.json().catch(() => ({}));
+  return json({ ok: r.ok && !!d.url, http: r.status, id: d.id, url: d.url, title: d.title, status: d.status, error: d.error?.message });
+ }
+
+ /* قراءة مقالات مدونة Tech-House (تشخيص) */
+ if (url.pathname === "/api/queue/blog-th-list" && request.method === "GET") {
+  const { getGoogleToken, getBlogId } = await import("./blog.js");
+  const t = await getGoogleToken(env, "th");
+  const bid = await getBlogId(env, "th");
+  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts?maxResults=20&fetchBodies=false&status=live&status=draft&status=scheduled&view=ADMIN`, { headers: { Authorization: "Bearer " + t } });
+  const d = await r.json().catch(() => ({}));
+  return json({ ok: r.ok, http: r.status, blogId: bid, count: (d.items || []).length, items: (d.items || []).map(x => ({ id: x.id, title: x.title, status: x.status, published: x.published, url: x.url })), error: d.error?.message });
+ }
+
  /* مقال تجريبي واحد فقط على بلوجر (لا مشاركة على فيسبوك) */
  if (url.pathname === "/api/queue/blog-test" && request.method === "POST") {
   const done = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='blog_test_done'").first();
