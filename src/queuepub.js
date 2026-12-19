@@ -386,6 +386,23 @@ function parseTags(raw) {
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength || bytes.byteLength > MAX_REEL_BYTES) return json({ ok: false, error: "حجم الفيديو غير صالح" }, 400);
   if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "PAGE_ACCESS_TOKEN غير مضبوط" }, 500);
+
+  /* x-kind: reel-first — نجرّب الريل الأول، ولو فيسبوك رفضه ننزل فيديو عادي على الصفحة.
+     القاعدة (الأب ١٩ ديسمبر): ممنوع سلوت يعدي فاضي وممنوع الفيديو يضيع. */
+  let reelError = null;
+
+  if (String(request.headers.get("x-kind") || "") === "reel-first") {
+   try {
+    const { publishReel } = await import("./facebook.js");
+    const reelId = await publishReel(env, bytes, description.slice(0, 800), coverUrl, coverKey ? { coverKey } : undefined);
+    await env.DB.prepare("INSERT INTO video_receipts (number,platform,status,remote_id) VALUES (?,?, 'ok', ?) ON CONFLICT(number,platform) DO UPDATE SET status='ok', remote_id=excluded.remote_id, error=NULL, updated_at=CURRENT_TIMESTAMP").bind(number, "facebook", String(reelId)).run().catch(() => {});
+    return json({ ok: true, id: String(reelId), number, kind: "reel", url: "https://www.facebook.com/reel/" + String(reelId) });
+   } catch (e) {
+    reelError = String(e.message || e).slice(0, 300);
+    console.log("reel rejected, falling back to page video:", reelError);
+   }
+  }
+
   try {
    const form = new FormData();
    form.append("description", description.slice(0, 800));
@@ -402,7 +419,7 @@ function parseTags(raw) {
    const d = await r.json().catch(() => ({}));
    if (!r.ok || !d.id) return json({ ok: false, http: r.status, error: (d.error?.message || JSON.stringify(d)).slice(0, 300) }, 502);
    await env.DB.prepare("INSERT INTO video_receipts (number,platform,status,remote_id) VALUES (?,?, 'ok', ?) ON CONFLICT(number,platform) DO UPDATE SET status='ok', remote_id=excluded.remote_id, error=NULL, updated_at=CURRENT_TIMESTAMP").bind(number, "facebook", String(d.id)).run().catch(() => {});
-   return json({ ok: true, id: String(d.id), number, permalink: "https://www.facebook.com/" + String(d.id) });
+   return json({ ok: true, id: String(d.id), number, kind: "video", reel_error: reelError, permalink: "https://www.facebook.com/" + String(d.id) });
   } catch (e) {
    return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
   }
