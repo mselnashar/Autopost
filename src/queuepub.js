@@ -957,6 +957,26 @@ function parseTags(raw) {
  }
 
  /* تشغيل منشور تلقائي الآن (اختبار) — ?dry=1 يرجّع النص بدون نشر */
+ /* اختبار مولّد مقالات Tech-House: ?dry=1 يرجّع المقال بدون نشر، بدونه ينشر مقال واحد الآن */
+ if (url.pathname === "/api/queue/th-test" && request.method === "POST") {
+  const dry = url.searchParams.get("dry") === "1";
+  let topic = "";
+  try { topic = decodeURIComponent(request.headers.get("x-topic") || ""); } catch (e) {}
+  const th = await import("./th.js");
+  await th.ensureThSchema(env);
+  if (!topic) {
+   const row = await env.DB.prepare("SELECT topic FROM th_topics ORDER BY used_at NULLS FIRST, id LIMIT 1").first();
+   topic = row?.topic || "إزاي كابل الشحن بيعرف إنه موصول صح؟";
+  }
+  const category = "الهواتف والأجهزة";
+  if (dry) {
+   const art = await th.generateThArticle(env, topic, category);
+   return json({ ok: true, dry: true, topic, title: art.title, words: art.words, bodyHead: art.body.slice(0, 400) });
+  }
+  const res = await th.publishThSlot(env, { id: 0, topic, category });
+  return json({ ok: true, topic, ...res });
+ }
+
  if (url.pathname === "/api/queue/auto-now" && request.method === "POST") {
   const dry = url.searchParams.get("dry") === "1";
   let topic = "", category = "";

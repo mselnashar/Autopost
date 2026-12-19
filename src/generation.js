@@ -18,6 +18,41 @@ import { topPerformers } from "./analytics.js";
 
 /* ---------- توليد المحتوى عبر Gemini ---------- */
 
+/* قصّ حتمي للكابشن على ٢٠٠ حرف مع الحفاظ على السؤال في الآخر.
+   بيقصّر سطر التحليل الأول، وبعدها السطر الأول، والسؤال مايتلمسش. */
+function capCaption(text, max = 200) {
+ const raw = String(text || "").replace(/\r/g, "").split("\n");
+ const tags = raw.filter(l => l.trim().startsWith("#"));
+ const body = raw.filter(l => l.trim() && !l.trim().startsWith("#")).map(l => l.trim());
+
+ if (!body.length) return String(text || "").trim();
+
+ let question = "";
+ if (body.length > 1 && /[؟?]\s*$/.test(body[body.length - 1])) question = body.pop();
+
+ const join = parts => parts.filter(Boolean).join("\n");
+ let out = join(body);
+
+ if (out.length + (question ? 1 + question.length : 0) <= max) {
+  return join([out, question, tags.join(" ")]).trim();
+ }
+
+ const budget = max - (question ? question.length + 1 : 0);
+ let rest = budget;
+
+ const keep = [];
+ for (let i = 0; i < body.length; i++) {
+  const line = body[i];
+  if (line.length <= rest) { keep.push(line); rest -= line.length + 1; continue; }
+  if (i === 0) { keep.push(line.slice(0, Math.max(20, rest - 1)).replace(/[\s،,]+$/, "") + "…"); }
+  break;
+ }
+
+ out = join(keep).slice(0, budget).replace(/[\s،,]+$/, "");
+
+ return join([out, question, tags.join(" ")]).trim();
+}
+
 async function generateAutoContent(env, topic, category) {
  if (!env.GEMINI_API_KEY) {
   throw Error("GEMINI_API_KEY غير مضبوط");
@@ -157,7 +192,7 @@ ${topNotes || "لا توجد بيانات أداء بعد"}
   if (shorter && bodyLen(shorter) < bodyLen(result)) result = shorter;
  }
 
- return stripMd(result);
+ return capCaption(stripMd(result), 200);
 }
 
 
@@ -247,4 +282,4 @@ async function proofreadArticleHead(env, topic, title, body) {
  }
 }
 
-export { generateAutoContent, cleanArticleHtml, generateArticle };
+export { generateAutoContent, cleanArticleHtml, generateArticle, capCaption };

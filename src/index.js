@@ -21,6 +21,7 @@ import { checkVideoPlatformsHealth } from "./video.js";
 import { handleRequest } from "./api.js";
 import { refreshYoutube } from "./youtube.js";
 import { processIgRetries } from "./queuepub.js";
+import { runThSlots } from "./th.js";
 
 export default {
  /* الكرون كل ساعة يضع مهمة النشر في القائمة؛ بدون الربط يعمل مباشرة كما كان */
@@ -43,6 +44,7 @@ export default {
    ctx.waitUntil(runAutomaticPost(env, event.scheduledTime));
    ctx.waitUntil(runDueScheduledPosts(env));
    ctx.waitUntil(processBlogRetries(env));
+   ctx.waitUntil(runThSlots(env, event.scheduledTime));
    ctx.waitUntil(topUpTopicsIfNeeded(env).catch(() => {}));
    ctx.waitUntil(scanAnalytics(env));
    ctx.waitUntil(checkVideoPlatformsHealth(env));
@@ -65,6 +67,13 @@ export default {
      await processBlogRetries(env);
     } catch (e) {
      console.log("blog retry:", e.message);
+    }
+
+    /* مقالات مدونة Tech-House: ٣ في اليوم (١٠/١٤/١٨ القاهرة) مع إعادة محاولة */
+    try {
+     await runThSlots(env, body.scheduledTime || Date.now());
+    } catch (e) {
+     console.log("th slots:", e.message);
     }
 
     /* توسيع قائمة المواضيع — لا يوقف النشر لو فشل */
