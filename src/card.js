@@ -4,8 +4,15 @@ import { Resvg, initWasm } from "@resvg/resvg-wasm";
 const W = 1080, H = 1350;
 let ready = null;
 
+/* الأرقام الهندية-العربية بتطلع نقاط في خط Tajawal، فبنحوّلها لأرقام لاتينية في الجرافيك */
+const AR_DIGITS = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9" };
+
+function latinDigits(s) {
+ return String(s || "").replace(/[٠-٩]/g, d => AR_DIGITS[d] || d);
+}
+
 function esc(s) {
- return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+ return latinDigits(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 function b64(bytes) {
