@@ -8,7 +8,7 @@
 
 import { ensureAutoSchema } from "./db.js";
 import { geminiText } from "./gemini.js";
-import { generateTopicImage, topicToEnglish } from "./images.js";
+import { topicToEnglish } from "./images.js";
 import { publishBlogPost } from "./blog.js";
 import { notify } from "./notify.js";
 import { cairoSlot } from "./time.js";
@@ -153,13 +153,29 @@ async function generateThArticle(env, topic, category) {
  return { title, body, words };
 }
 
-/* غلاف بستايل المدونة: خلفية كحلي + أيقونة ذهبية، بدون نص */
+/* غلاف بستايل المدونة: خلفية كحلي + عناصر ذهبية لامعة، بدون نص.
+   بنستخدم flux مباشرة ببرومبت تقني خاص بـTech-House، مش برومبت أقوال التاريخي. */
 async function generateThCover(env, topic) {
+ if (!env.AI || !env.MEDIA) throw Error("توليد الصور غير مفعّل");
+
  let en = "";
  try { en = await topicToEnglish(env, topic); } catch (e) {}
- const img = await generateTopicImage(env, topic,
-  "Clean modern tech editorial illustration, deep navy blue gradient background, glossy gold 3D icons, soft rim lighting, minimal, no text, no letters, wide composition. Topic: " + (en || topic));
- return img;
+
+ const prompt =
+  "Premium tech editorial 3D illustration. Deep navy blue gradient background (#0b1a33 to #12294d) " +
+  "with a very subtle vignette. Glossy dark-navy and gold 3D objects, soft rim lighting, faint reflection on a dark floor. " +
+  "Clean, minimal, centered composition, cinematic lighting, no text, no letters, no logos, no watermark. Subject: " +
+  (en || topic);
+
+ const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+ const b64 = res?.image;
+ if (!b64) throw Error("لم يرجع نموذج الصور صورة");
+
+ const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+ const key = "th-cover-" + crypto.randomUUID() + ".jpg";
+ await env.MEDIA.put(key, bin, { httpMetadata: { contentType: "image/jpeg" } });
+
+ return { url: "https://aqwal-bot.mselnashar.workers.dev/media/" + key, key };
 }
 
 function buildThHtml(body, image, topic) {

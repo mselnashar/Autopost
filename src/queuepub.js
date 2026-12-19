@@ -1424,13 +1424,16 @@ function parseTags(raw) {
   const bid = await getBlogId(env, "th");
   if (!bid) return json({ ok: false, error: "معرّف مدونة Tech-House غير معروف" }, 500);
 
-  /* تعديل تسميات مقال موجود: {id, labels} */
-  if (body.id && !html) {
-   if (!labels.length) return json({ ok: false, error: "labels مطلوبة" }, 400);
+  /* تعديل مقال موجود: {id, labels} للتسميات، أو {id, html} للمحتوى */
+  if (body.id && (!html || body.patch)) {
+   if (!labels.length && !html) return json({ ok: false, error: "labels أو html مطلوبة" }, 400);
+   const patch = {};
+   if (labels.length) patch.labels = labels;
+   if (html) patch.content = html;
    const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${body.id}`, {
     method: "PATCH",
     headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
-    body: JSON.stringify({ labels })
+    body: JSON.stringify(patch)
    });
    const d = await r.json().catch(() => ({}));
    return json({ ok: r.ok, http: r.status, id: d.id, labels: d.labels || [], url: d.url, error: d.error?.message });
