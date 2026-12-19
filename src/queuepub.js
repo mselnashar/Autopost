@@ -373,6 +373,41 @@ function parseTags(raw) {
  }
 
  /* قراءة حالة فيديوهات كاملة (خصوصية/معالجة/صور مصغّرة): GET /api/queue/yt-info?ids=a,b */
+ /* نشر فيديو عادي على الصفحة (مش ريل) — POST /api/queue/fb-video
+    الجسم = mp4. الهيدرز: x-number (إلزامي)، x-description (مشفّر)، x-cover-url أو x-cover-key.
+    بيستخدمه مسار بديل لما فيسبوك يرفض الريل. بيسجل الإيصال بنفسه. */
+ if (url.pathname === "/api/queue/fb-video" && request.method === "POST") {
+  const number = Number(request.headers.get("x-number"));
+  if (!Number.isInteger(number) || number < 1) return json({ ok: false, error: "x-number مطلوب" }, 400);
+  let description = "";
+  try { description = decodeURIComponent(request.headers.get("x-description") || ""); } catch (e) { description = String(request.headers.get("x-description") || ""); }
+  const coverUrl = String(request.headers.get("x-cover-url") || "").trim();
+  const coverKey = String(request.headers.get("x-cover-key") || "").trim();
+  const bytes = await request.arrayBuffer();
+  if (!bytes.byteLength || bytes.byteLength > MAX_REEL_BYTES) return json({ ok: false, error: "حجم الفيديو غير صالح" }, 400);
+  if (!env.PAGE_ACCESS_TOKEN) return json({ ok: false, error: "PAGE_ACCESS_TOKEN غير مضبوط" }, 500);
+  try {
+   const form = new FormData();
+   form.append("description", description.slice(0, 800));
+   form.append("access_token", env.PAGE_ACCESS_TOKEN);
+   form.append("source", new Blob([bytes], { type: "video/mp4" }), "video.mp4");
+   if (coverKey && env.MEDIA) {
+    const obj = await env.MEDIA.get(coverKey);
+    if (obj) form.append("thumb", new Blob([await obj.arrayBuffer()], { type: obj.httpMetadata?.contentType || "image/jpeg" }), "thumb.jpg");
+   } else if (coverUrl) {
+    const img = await fetch(coverUrl);
+    if (img.ok) form.append("thumb", await img.blob(), "thumb.jpg");
+   }
+   const r = await fetch(`https://graph-video.facebook.com/${GRAPH_VERSION}/${pageId(env)}/videos`, { method: "POST", body: form });
+   const d = await r.json().catch(() => ({}));
+   if (!r.ok || !d.id) return json({ ok: false, http: r.status, error: (d.error?.message || JSON.stringify(d)).slice(0, 300) }, 502);
+   await env.DB.prepare("INSERT INTO video_receipts (number,platform,status,remote_id) VALUES (?,?, 'ok', ?) ON CONFLICT(number,platform) DO UPDATE SET status='ok', remote_id=excluded.remote_id, error=NULL, updated_at=CURRENT_TIMESTAMP").bind(number, "facebook", String(d.id)).run().catch(() => {});
+   return json({ ok: true, id: String(d.id), number, permalink: "https://www.facebook.com/" + String(d.id) });
+  } catch (e) {
+   return json({ ok: false, error: String(e.message || e).slice(0, 300) }, 502);
+  }
+ }
+
  if (url.pathname === "/api/queue/yt-info" && request.method === "GET") {
   const ids = String(url.searchParams.get("ids") || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 50);
   if (!ids.length) return json({ ok: false, error: "ids مطلوب" }, 400);
