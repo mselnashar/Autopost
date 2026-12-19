@@ -38,7 +38,7 @@ async function stageImage(env, origin, bytes, ext) {
 
 /* تقديم الفيديو من الرابط العام (تجلبه خوادم إنستغرام) */
 async function serveMedia(env, key) {
- if (!env.MEDIA || !/^(reel-[0-9a-f-]+\.mp4|cover-[0-9a-f-]+\.(jpg|png)|card-[0-9a-f-]+\.png|logo-[0-9a-f-]+\.png|gen-[0-9a-f-]+\.jpg)$/.test(key)) {
+ if (!env.MEDIA || !/^(reel-[0-9a-f-]+\.mp4|cover-[0-9a-f-]+\.(jpg|png)|card-[0-9a-f-]+\.png|logo-[0-9a-f-]+\.png|gen-[0-9a-f-]+\.(jpg|png))$/.test(key)) {
   return new Response("Not Found", { status: 404 });
  }
 
