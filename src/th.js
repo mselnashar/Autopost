@@ -172,12 +172,12 @@ async function generateThCover(env, topic) {
  } catch (e) {}
 
  const prompt =
-  "Premium tech editorial 3D illustration, wide 16:9 composition. Deep navy blue gradient background with a very subtle vignette. " +
+  "Premium tech editorial 3D illustration, wide cinematic composition with the subject centered. Deep navy blue gradient background with a very subtle vignette. " +
   "Glossy dark-navy and gold 3D objects, soft rim lighting, faint reflection on a dark floor, clean and minimal. " +
   "Absolutely no text, no letters, no numbers, no logos, no watermarks, no typography. Scene: " +
   (scene || topic);
 
- const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4, width: 1344, height: 768 });
+ const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
  const b64 = res?.image;
  if (!b64) throw Error("لم يرجع نموذج الصور صورة");
 
