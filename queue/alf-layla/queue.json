@@ -188,6 +188,26 @@
    },
    "archived": null,
    "at": "2026-12-20T05:16:01Z"
+  },
+  {
+   "night": 9,
+   "videoId": "7rmnD1EIF4w",
+   "publishAt": "2026-12-25T10:00:00Z",
+   "title": "حكاية «الوزير والحكيم» · ألف ليلة وليلة · الليلة التاسعة",
+   "masterSha256": "bbc21106e75b216d66bef6c950edf2b0600398e06157f9dc28d87a5356f4139f",
+   "coverSha256": "1fcd532df32665e61997d19db305b2be009cc8239f4a0869c0cbb734aa729562",
+   "coverCheck": {
+    "max": {
+     "mean": 5.01,
+     "within12": 90.4,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-20T05:16:23Z"
   }
  ]
 }
