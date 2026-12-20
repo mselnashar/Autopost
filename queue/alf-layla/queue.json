@@ -300,6 +300,26 @@
    },
    "archived": null,
    "at": "2026-12-20T10:57:19Z"
+  },
+  {
+   "night": 15,
+   "videoId": "joBv8PPPfRU",
+   "publishAt": "2026-12-28T14:00:00Z",
+   "title": "رجوع السلطان ومكافأة الصياد · ألف ليلة وليلة · الليلة الخامسة عشرة",
+   "masterSha256": "ef76b97e81328d0223f752251267811fed81ac4b61a62e350be70b570e699536",
+   "coverSha256": "da30af8a86f2c3b55b7321f0d29ad1ddb32de07702d719dd4c14a71971df9e47",
+   "coverCheck": {
+    "max": {
+     "mean": 5.19,
+     "within12": 90.0,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-20T10:57:37Z"
   }
  ]
 }
