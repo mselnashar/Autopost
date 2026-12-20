@@ -239,6 +239,26 @@
    "state": "private + scheduled",
    "at": "2026-12-20T05:17:18Z",
    "note": "رفع خاص + كوفر متثبت + جدولة (استكمال بعد انقطاع)."
+  },
+  {
+   "night": 12,
+   "videoId": "BEvuynAVipg",
+   "publishAt": "2026-12-27T10:00:00Z",
+   "title": "حكاية «السمك المسحور» · ألف ليلة وليلة · الليلة الثانية عشرة",
+   "masterSha256": "96e6ee75d782e7518c937f11308be342cd141cd01609323eba0dc9a7f5a3725f",
+   "coverSha256": "f09362a8817bc44f5025470b4f95358d360076ec17e0fcd2799d7d63a6e2943a",
+   "coverCheck": {
+    "max": {
+     "mean": 4.09,
+     "within12": 93.1,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-20T05:17:30Z"
   }
  ]
 }
