@@ -20,7 +20,12 @@
 import { GRAPH_VERSION } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 
-const INSIGHT_METRICS = "post_impressions,post_impressions_unique,post_engaged_users";
+/* أسماء المقاييس في Graph v27: post_impressions وpost_impressions_unique وpost_engaged_users
+ * اتشالوا من الـAPI (بترجع "must be a valid insights metric"). البدائل الحالية:
+ * post_media_view = المشاهدات، post_total_media_view_unique = مشاهدات فريدة، post_clicks = التفاعل.
+ * بنسيب الأسماء القديمة كخطة بديلة لو ميتا رجّعتها. */
+const INSIGHT_METRICS = "post_media_view,post_total_media_view_unique,post_clicks,post_reactions_by_type_total";
+const INSIGHT_METRICS_LEGACY = "post_impressions,post_impressions_unique,post_engaged_users";
 
 /* نقاط التفاعل: التعليق والمشاركة أثقل من الإعجاب */
 function computeScore(m) {
@@ -55,10 +60,10 @@ async function fetchPostMetrics(env, fbPostId) {
   insights_error: null
  };
 
- try {
+ const askInsights = async (names) => {
   const iu = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${fbPostId}/insights`);
 
-  iu.searchParams.set("metric", INSIGHT_METRICS);
+  iu.searchParams.set("metric", names);
   iu.searchParams.set("access_token", env.PAGE_ACCESS_TOKEN);
 
   const ir = await fetch(iu);
@@ -66,12 +71,26 @@ async function fetchPostMetrics(env, fbPostId) {
 
   if (!ir.ok) throw Error(id.error?.message || "HTTP " + ir.status);
 
-  for (const row of id.data || []) {
+  return id.data || [];
+ };
+
+ try {
+  let rows;
+
+  try {
+   rows = await askInsights(INSIGHT_METRICS);
+  } catch (e) {
+   /* لو ميتا غيّرت الأسماء تاني، جرّب الأسماء القديمة مرة واحدة */
+   if (!/valid insights metric/i.test(String(e.message || e))) throw e;
+   rows = await askInsights(INSIGHT_METRICS_LEGACY);
+  }
+
+  for (const row of rows) {
    const v = Number(row.values?.[0]?.value) || 0;
 
-   if (row.name === "post_impressions") metrics.impressions = v;
-   if (row.name === "post_impressions_unique") metrics.reach = v;
-   if (row.name === "post_engaged_users") metrics.engaged_users = v;
+   if (row.name === "post_media_view" || row.name === "post_impressions") metrics.impressions = v;
+   if (row.name === "post_total_media_view_unique" || row.name === "post_impressions_unique") metrics.reach = v;
+   if (row.name === "post_clicks" || row.name === "post_engaged_users") metrics.engaged_users = v;
   }
  } catch (e) {
   metrics.insights_error = String(e.message || e).slice(0, 200);
