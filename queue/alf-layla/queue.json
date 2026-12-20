@@ -126,6 +126,37 @@
    },
    "state": "private + scheduled",
    "at": "2026-12-19T08:04:00Z"
+  },
+  {
+   "night": 5,
+   "videoId": "3LgeKCeT2ys",
+   "publishAt": "2026-12-21T14:00:00Z",
+   "title": "حكاية «الصياد مع العفريت» · ألف ليلة وليلة · الليلة الخامسة",
+   "masterSha256": "d8a7566cad678139dfafe510c6e22897e1e5d372e5403ec7362839654412d442",
+   "coverSha256": "407fab0a9a87b904bad13113e13cc90e445bdb1dfe2ff170fda4a831cb0945f6",
+   "state": "private + scheduled",
+   "at": "2026-12-20T05:13:00Z",
+   "note": "رفع خاص + كوفر متثبت + جدولة، اتأكد بالقراءة من API."
+  },
+  {
+   "night": 6,
+   "videoId": "yQmx7l188p8",
+   "publishAt": "2026-12-22T10:00:00Z",
+   "title": "حكاية «الملك يونان والحكيم رويان» · ألف ليلة وليلة · الليلة السادسة",
+   "masterSha256": "3199050ed0e55471334d42a11e49b598747bf61eab6c2ff5edede7745d7ce7de",
+   "coverSha256": "43935591289b297b3cbe27f999603f3afa8df4fb35279689e6dfd883b16b7838",
+   "coverCheck": {
+    "max": {
+     "mean": 5.11,
+     "within12": 90.1,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-20T05:13:13Z"
   }
  ]
 }
