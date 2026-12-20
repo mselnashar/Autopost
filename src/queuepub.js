@@ -1431,7 +1431,10 @@ function parseTags(raw) {
   const base = `https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${id}`;
   const old = await (await fetch(base, { headers: { Authorization: "Bearer " + t } })).json();
   if (!old.id) return json({ ok: false, error: "المقال غير موجود" }, 404);
-  const image = await findTopicImage(env, topic || old.title, { hint });
+  const draw = request.headers.get("x-draw") === "1";
+  const image = draw
+   ? await (await import("./images.js")).drawTopicCover(env, topic || old.title, request.headers.get("x-cat") ? decodeURIComponent(request.headers.get("x-cat")) : "الثقافة والعلوم")
+   : await findTopicImage(env, topic || old.title, { hint });
   const c0 = old.content || "";
   const stripped = c0.replace(/^\s*<div style="text-align:center"><img [^>]*><\/div>\s*/, "").replace(/\s*<p><small>📷[\s\S]*?<\/small><\/p>/, "");
   const html = buildBlogHtml(stripped.replace(/\s*(?:<h3>شاهد على يوتيوب<\/h3>[\s\S]*?)?<p>تابعنا على فيسبوك:[\s\S]*$/, ""), image);
@@ -1567,12 +1570,43 @@ function parseTags(raw) {
    return json({ ok: r.ok, http: r.status, id: d.id, url: d.url, changed: next !== cur.content, error: d.error?.message });
   }
 
+  /* حذف مسودة: {id, del: true} */
+  if (body.id && body.del) {
+   const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${body.id}`, { method: "DELETE", headers: { Authorization: "Bearer " + t } });
+   return json({ ok: r.ok, http: r.status });
+  }
+
+  /* إرجاع مقال منشور لمسودة: {id, revert: true} */
+  if (body.id && body.revert) {
+   const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${body.id}/revert`, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }
+   });
+   const d = await r.json().catch(() => ({}));
+   return json({ ok: r.ok, http: r.status, id: d.id, url: d.url, status: d.status, error: d.error?.message });
+  }
+
+  /* نشر مسودة: {id, publish: true} — بلوجر بيستخدم POST /posts/{id}/publish (تحديث status مش بيشتغل) */
+  if (body.id && body.publish) {
+   const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${body.id}/publish`, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }
+   });
+   const d = await r.json().catch(() => ({}));
+   return json({ ok: r.ok && !!d.url, http: r.status, id: d.id, url: d.url, status: d.status, published: d.published, error: d.error?.message });
+  }
+
   /* تعديل مقال موجود: {id, labels} للتسميات، أو {id, html} للمحتوى */
   if (body.id && (!html || body.patch)) {
    if (!labels.length && !html) return json({ ok: false, error: "labels أو html مطلوبة" }, 400);
    const patch = {};
    if (labels.length) patch.labels = labels;
    if (html) patch.content = html;
+   const newUrl = String(body.url || "").trim();
+   if (newUrl && /^https:\/\/[^\s"<>]+$/.test(newUrl)) patch.url = newUrl;
+   if (body.published) patch.published = String(body.published);
+   if (body.status === "live" || body.status === "draft" || body.status === "scheduled") patch.status = body.status;
+   if (body.title) patch.title = String(body.title).slice(0, 150);
    const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${body.id}`, {
     method: "PATCH",
     headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
@@ -1583,14 +1617,30 @@ function parseTags(raw) {
   }
 
   if (!title || !html) return json({ ok: false, error: "title و html مطلوبان" }, 400);
+  if (!/<img[\s>]/i.test(html)) return json({ ok: false, error: "ممنوع نشر مقال بدون صورة: ضيف <img> الغلاف أول المقال" }, 400);
 
-  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts`, {
+  /* permalink مخصص: بلوجر بياخده من حقل url لو انكتب (وإلا بيولّده من العنوان) */
+  const customUrl = String(body.url || "").trim();
+  if (customUrl && !/^https:\/\/[^\s"<>]+$/.test(customUrl)) return json({ ok: false, error: "url لازم يبدأ بـ https" }, 400);
+
+  /* قاعدة إلزامية: كل إنشاء بوست مسودة من أول لحظة (isDraft=true).
+     النشر بيحصل بعد كده بخطوة صريحة {id, patch:true, status:"live"} وبعد التأكد من الحالة. */
+  const r = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts?isDraft=true`, {
    method: "POST",
    headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
-   body: JSON.stringify({ kind: "blogger#post", title, content: html, labels, ...(body.draft ? { status: "draft" } : {}) })
+   body: JSON.stringify({ kind: "blogger#post", title, content: html, labels, ...(customUrl ? { url: customUrl } : {}), ...(body.draft ? { status: "draft" } : {}) })
   });
   const d = await r.json().catch(() => ({}));
-  return json({ ok: r.ok && !!d.url, http: r.status, id: d.id, url: d.url, title: d.title, status: d.status, error: d.error?.message });
+  /* تأكيد الحالة من بلوجر بعد الإنشاء قبل أي خطوة تانية */
+  let verified = d.status || null;
+  if (d.id) {
+   try {
+    const g = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${bid}/posts/${d.id}`, { headers: { Authorization: "Bearer " + t } });
+    const gd = await g.json();
+    if (gd.status) verified = gd.status;
+   } catch (e) {}
+  }
+  return json({ ok: r.ok && !!d.url, http: r.status, id: d.id, url: d.url, title: d.title, status: verified, draft_confirmed: verified === "DRAFT", error: d.error?.message });
  }
 
  /* قراءة مقالات مدونة Tech-House (تشخيص) */

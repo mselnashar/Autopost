@@ -322,4 +322,45 @@ async function findWorkingImage(env, topic, opts = {}) {
 /* القصص لا تدعم نصاً مرافقاً، فلا نستخدم تلقائياً إلا صوراً لا تشترط ذكر المصدر */
 const isCreditFree = license => /public domain|cc0|^pd([\s-]|$)/i.test(license || "");
 
-export { generateTopicImage, findWorkingImage, WIKI_UA, applyWikiUA, licenseOk, isCreditFree, fetchWikiImage, requireImage, topicToEnglish, searchCommons, findTopicImage, saveImageToPost };
+
+/* ---------- غلاف مرسوم بالكود ----------
+   قاعدة محمد: ممنوع ينزل مقال أو بوست بدون صورة. لو مالاقيناش صورة مناسبة
+   من ويكيميديا، نرسم غلاف للموضوع بالكود (resvg + خط Tajawal) بدل صورة عامة مكررة. */
+async function drawTopicCover(env, topic, category = "الثقافة والعلوم", opts = {}) {
+ if (!env.MEDIA) throw Error("تخزين R2 غير مفعّل");
+ const { renderThCover } = await import("./thcover.js");
+ const png = await renderThCover({
+  title: topic,
+  category: category || "الثقافة والعلوم",
+  wordmark: opts.wordmark || "أقوال",
+  site: opts.site || "aqwwaal.blogspot.com"
+ });
+ const key = "gen-" + crypto.randomUUID() + ".png";
+ await env.MEDIA.put(key, png, { httpMetadata: { contentType: "image/png" } });
+ return {
+  url: "https://aqwal-bot.mselnashar.workers.dev/media/" + key,
+  key,
+  page: "",
+  author: "",
+  license: "design",
+  card: true
+ };
+}
+
+/* صورة مقال المدونة: صورة موضوع من ويكيميديا، وإلا غلاف مرسوم بالكود.
+   لو الاتنين فشلوا بنرمي خطأ — والمقال مايتنشرش عريان. */
+async function findBlogImage(env, topic, category, opts = {}) {
+ let img = null, firstErr = null;
+ try { img = await findWorkingImage(env, topic); } catch (e) { firstErr = e; }
+ if (img && !img.fallback) return img;
+
+ try {
+  const drawn = await drawTopicCover(env, topic, category, opts);
+  return { ...drawn, fallback: 1 };
+ } catch (e) {
+  if (img) return img;
+  throw Error("تعذر تجهيز صورة للمقال: " + String(firstErr?.message || e.message || e).slice(0, 160));
+ }
+}
+
+export { generateTopicImage, findWorkingImage, drawTopicCover, findBlogImage, WIKI_UA, applyWikiUA, licenseOk, isCreditFree, fetchWikiImage, requireImage, topicToEnglish, searchCommons, findTopicImage, saveImageToPost };

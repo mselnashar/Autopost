@@ -15,7 +15,7 @@ import { TOPICS, topicFromContent, stripMd } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 import { cairoSlot, getHours } from "./time.js";
 import { generateAutoContent, generateArticle } from "./generation.js";
-import { findWorkingImage, requireImage, isCreditFree, saveImageToPost, fetchWikiImage } from "./images.js";
+import { findWorkingImage, findBlogImage, requireImage, isCreditFree, saveImageToPost, fetchWikiImage } from "./images.js";
 import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { publishPost, publishToFacebook, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify, notifyChannel, TG_CHANNEL_LINK } from "./notify.js";
@@ -171,9 +171,16 @@ async function runAutomaticPost(env, scheduledTime, force = false, fbOnly = fals
     const article = await generateArticle(env, topic, category);
 
     cardTitle = article.title;
+
+    /* صورة المقال: لو الصورة الحالية صورة احتياطية عامة، نرسم غلاف للموضوع */
+    let blogImg = image;
+    if (!blogImg || blogImg.fallback) {
+     try { blogImg = await findBlogImage(env, topic, category); } catch (e) { console.log("blog image:", e.message); }
+    }
+
     blog = await publishBlogPost(env, {
      title: article.title,
-     html: buildBlogHtml(article.body, image),
+     html: buildBlogHtml(article.body, blogImg),
      labels: ["ALL", category]
     });
 
@@ -700,8 +707,8 @@ async function processBlogRetries(env) {
   for (const r of rows) {
    try {
     const article = await generateArticle(env, r.topic, r.category || "عام");
-    let image = null;
-    try { image = await findWorkingImage(env, r.topic); } catch (e) {}
+    /* ممنوع مقال بدون صورة: ويكيميديا، وإلا غلاف مرسوم بالكود */
+    const image = await findBlogImage(env, r.topic, r.category || "الثقافة والعلوم");
 
     const blog = await publishBlogPost(env, {
      title: article.title,

@@ -134,7 +134,9 @@ function buildBlogHtml(body, image) {
   ? `<div style="text-align:center"><img src="${escHtml(image.url)}" alt="" style="max-width:100%;height:auto;border-radius:8px"></div>\n`
   : "";
 
- const credit = image?.license === "AI-generated"
+ const credit = image?.card || image?.license === "design"
+  ? "\n<p><small>🎨 رسم توضيحي من تصميم أقوال.</small></p>"
+  : image?.license === "AI-generated"
   ? "\n<p><small>🎨 صورة توضيحية مولّدة بالذكاء الاصطناعي.</small></p>"
   : image?.url
   ? `\n<p><small>📷 مصدر الصورة: <a href="${escHtml(image.page)}" rel="noopener">Wikimedia Commons</a>` +
@@ -161,6 +163,10 @@ function normalizeBlogLabels(labels) {
 }
 
 async function publishBlogPost(env, { title, html, labels, published, blog = "" }) {
+ /* حارس: ممنوع نشر أي مقال بدون صورة (قاعدة محمد) */
+ if (!/<img[\s>]/i.test(String(html || ""))) {
+  throw Error("ممنوع نشر مقال بدون صورة: مفيش <img> في محتوى المقال");
+ }
  /* مدونة Tech-House ليها تسمياتها الخاصة — من غير خريطة تسميات أقوال */
  labels = blog === "th" ? (labels || []).filter(x => x && String(x).trim()).slice(0, 8) : normalizeBlogLabels(labels);
  const token = await getGoogleToken(env, blog);
@@ -183,7 +189,11 @@ async function publishBlogPost(env, { title, html, labels, published, blog = "" 
  if (!r.ok || !d.url) throw Error(d.error?.message || "فشل النشر على المدونة");
 
  try {
-  if (!published) await notifyChannel(env, "📰 " + String(title || "").slice(0, 200) + "\n\nاقرأ المقال كاملاً:\n" + d.url);
+  if (!published) {
+   /* هاشتاجات المقال نفسه على رسالة القناة (قرار ٢٠/١٢) */
+   const postTags = (labels || []).filter(x => x && x !== "ALL").map(x => "#" + String(x).replace(/\s+/g, "_"));
+   await notifyChannel(env, "📰 " + String(title || "").slice(0, 200) + "\n\nاقرأ المقال كاملاً:\n" + d.url, true, postTags);
+  }
   await notify(env, (published ? "📰 مقال جديد على المدونة (مجدول)" : "📰 تم نشر مقال على المدونة") + "\n" + String(title || "").slice(0, 120) + "\n" + d.url);
  } catch (e) { console.log("notify blog:", e.message); }
 

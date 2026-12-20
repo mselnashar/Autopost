@@ -43,8 +43,23 @@ async function notify(env, text) {
 /* قناة تليجرام العامة (قناة أقوال): نشر عام برابط المقال/الفيديو. فشله لا يؤثر على أي نشر */
 const TG_CHANNEL_LINK = "https://t.me/aqwwaal";
 
-async function notifyChannel(env, text, preview = true) {
+/* قاعدة (قرار محمد ٢٠/١٢): أي رسالة على القناة لازم يكون فيها هاشتاجات —
+   رسالة من غير هاشتاج = رسالة ميتة. لو النص مفيهوش # نضيف الوسوم الممرَّرة،
+   أو وسوم المدونة الافتراضية. */
+const DEFAULT_TAGS = ["#أقوال", "#تاريخ", "#ثقافة"];
+function ensureTags(text, tags) {
+ const t = String(text || "");
+ if (t.includes("#")) return t;
+ const list = (Array.isArray(tags) && tags.length ? tags : DEFAULT_TAGS)
+  .map(x => String(x).trim())
+  .filter(Boolean)
+  .map(x => x.startsWith("#") ? x : "#" + x.replace(/\s+/g, "_"));
+ return t + "\n\n" + list.join(" ");
+}
+
+async function notifyChannel(env, text, preview = true, tags = null) {
  if (!env.TELEGRAM_BOT_TOKEN) return { ok: false, error: "no token" };
+ text = ensureTags(text, tags);
  try {
   const on = await env.DB.prepare("SELECT value FROM auto_settings WHERE key='platform_telegram'").first();
   if (on?.value !== "1") return { ok: false, skipped: "platform_telegram off" };
@@ -62,4 +77,4 @@ async function notifyChannel(env, text, preview = true) {
  }
 }
 
-export { notifyReady, notify, notifyChannel, TG_CHANNEL_LINK };
+export { notifyReady, notify, notifyChannel, ensureTags, TG_CHANNEL_LINK };

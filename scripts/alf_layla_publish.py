@@ -26,6 +26,7 @@ BACKUP_DIR = Path("/home/sandbox/bk")
 SLOTS = ("12:00", "16:00")  # توقيت القاهرة، ليلتين في اليوم (٢١:٠٠ اتشالت بقرار محمد)
 MIN_LEAD_MIN = 90  # مفيش جدولة لخانة أقرب من ساعة ونص
 UA = "curl/8.5.0"
+CHANNEL_ID = "UC9BlY3wJMZQLBI72DlVGsHw"  # قناة أقوال — حارس القناة في الوركر يرفض الرفع من غيرها
 
 
 def die(msg, **kw):
@@ -261,6 +262,7 @@ def cmd_publish(a):
     data = Path(a.master).read_bytes()
     st, body = http(f"{WORKER}/api/queue/yt-upload", data=data, method="POST", headers={
         "Content-Type": "video/mp4", "x-privacy": "private", "x-cover-sha256": cover_sha,
+        "x-expected-channel": CHANNEL_ID,
         "x-title": urllib.parse.quote(meta["title"], safe=""),
         "x-description": urllib.parse.quote(meta["description"], safe=""),
         "x-tags": urllib.parse.quote(",".join(meta["tags"]), safe="")})
