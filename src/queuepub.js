@@ -1019,7 +1019,8 @@ function parseTags(raw) {
 
   try {
    const [{ renderStory }, ig] = await Promise.all([import("./storycard.js"), import("./video.js")]);
-   const png = await renderStory({ question, kicker: body.kicker, footer: body.footer });
+   const png = await renderStory({ question, kicker: body.kicker, footer: body.footer,
+    brand: body.brand, logo: body.logo, tagline: body.tagline });
 
    const key = "card-" + crypto.randomUUID() + ".png";
    await env.MEDIA.put(key, png, { httpMetadata: { contentType: "image/png" } });

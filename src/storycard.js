@@ -49,7 +49,10 @@ function wrap(text, maxChars, maxLines) {
  return lines;
 }
 
-function buildStorySvg({ question, kicker, footer }) {
+function buildStorySvg({ question, kicker, footer, brand, logo: showLogo, tagline }) {
+ const brandText = brand || "أقوال";
+ const withLogo = showLogo !== false;
+ const taglineText = tagline || ("تابع " + brandText + " كل يوم قصة");
  const lines = wrap(question, 20, 5);
  const fs = lines.length > 3 ? 86 : 100;
  const lh = Math.round(fs * 1.35);
@@ -69,9 +72,9 @@ function buildStorySvg({ question, kicker, footer }) {
 <rect x="40" y="40" width="${W - 80}" height="${H - 80}" rx="10" fill="none" stroke="#c9a45c" stroke-opacity=".65" stroke-width="3"/>
 <rect x="54" y="54" width="${W - 108}" height="${H - 108}" rx="6" fill="none" stroke="#c9a45c" stroke-opacity=".28" stroke-width="1"/>
 
-<image x="${W / 2 + 18}" y="150" width="110" height="110" href="data:image/png;base64,${b64(logo)}"/>
-<circle cx="${W / 2 + 73}" cy="205" r="56" fill="none" stroke="#c9a45c" stroke-opacity=".6" stroke-width="3"/>
-<text x="${W / 2}" y="350" text-anchor="middle" direction="rtl" font-family="Amiri" font-size="72" fill="#eedda3">أقوال</text>
+${withLogo ? `<image x="${W / 2 + 18}" y="150" width="110" height="110" href="data:image/png;base64,${b64(logo)}"/>
+<circle cx="${W / 2 + 73}" cy="205" r="56" fill="none" stroke="#c9a45c" stroke-opacity=".6" stroke-width="3"/>` : ""}
+<text x="${W / 2}" y="${withLogo ? 350 : 300}" text-anchor="middle" direction="rtl" font-family="Amiri" font-size="72" fill="#eedda3">${esc(brandText)}</text>
 
 <text x="540" y="470" text-anchor="middle" direction="rtl" font-family="Tajawal" font-size="40" fill="#9fb3d1">${esc(kicker || "سؤال النهاردة")}</text>
 <line x1="380" y1="520" x2="700" y2="520" stroke="#c9a45c" stroke-opacity=".7" stroke-width="2"/>
@@ -81,13 +84,13 @@ ${q}
 <rect x="${W / 2 - 200}" y="1330" width="400" height="70" rx="35" fill="#c9a45c"/>
 <text x="540" y="1378" text-anchor="middle" direction="rtl" font-family="Tajawal" font-weight="700" font-size="34" fill="#0a1830">${esc(footer || "ردّ في ستوري")}</text>
 
-<text x="540" y="1520" text-anchor="middle" font-family="Tajawal" font-size="32" fill="#c9a45c">تابع أقوال كل يوم قصة</text>
+<text x="540" y="1520" text-anchor="middle" font-family="Tajawal" font-size="32" fill="#c9a45c">${esc(taglineText)}</text>
 </svg>`;
 }
 
-async function renderStory({ question, kicker, footer }) {
+async function renderStory({ question, kicker, footer, brand, logo, tagline }) {
  await boot(wasm);
- const svg = buildStorySvg({ question, kicker, footer });
+ const svg = buildStorySvg({ question, kicker, footer, brand, logo, tagline });
  const r = new Resvg(svg, {
   font: { fontBuffers: [new Uint8Array(amiriBold), new Uint8Array(tajawalReg), new Uint8Array(tajawalBold)], defaultFontFamily: "Tajawal", loadSystemFonts: false },
   fitTo: { mode: "original" }
