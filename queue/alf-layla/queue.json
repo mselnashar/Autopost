@@ -208,6 +208,26 @@
    },
    "archived": null,
    "at": "2026-12-20T05:16:23Z"
+  },
+  {
+   "night": 10,
+   "videoId": "-XnaNnD60AY",
+   "publishAt": "2026-12-26T10:00:00Z",
+   "title": "حكاية «كتاب السم» · ألف ليلة وليلة · الليلة العاشرة",
+   "masterSha256": "2991000e7a5a79dec9466aba9386e6debfb97fe4ff1f9541e7018c1e35818962",
+   "coverSha256": "d0c57269b095ffa5be467185b5edf83fd3a270fe2f9abbb879da6fbb93c6f6d9",
+   "coverCheck": {
+    "max": {
+     "mean": 3.8,
+     "within12": 93.8,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-20T05:16:48Z"
   }
  ]
 }
