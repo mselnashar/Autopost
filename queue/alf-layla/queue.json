@@ -259,6 +259,26 @@
    },
    "archived": null,
    "at": "2026-12-20T05:17:30Z"
+  },
+  {
+   "night": 13,
+   "videoId": "Px5T9JUPEuk",
+   "publishAt": "2026-12-27T14:00:00Z",
+   "title": "الليلة الثالثة عشرة: القصر الأسود — حكاية الشاب نصف الحجر",
+   "masterSha256": "2c6dec0c2de906c4e92d34699d715d0e22bb230d05588a7fad0d5a2bd8fdd16e",
+   "coverSha256": "fb7b397e74b6b07a6f805a45b294bfd078b3655ddd761ab5e5b1a658d7a23ea8",
+   "coverCheck": {
+    "max": {
+     "mean": 4.91,
+     "within12": 91.3,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-20T05:18:14Z"
   }
  ]
 }
