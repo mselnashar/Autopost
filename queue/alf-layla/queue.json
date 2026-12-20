@@ -320,6 +320,26 @@
    },
    "archived": null,
    "at": "2026-12-20T10:57:37Z"
+  },
+  {
+   "night": 16,
+   "videoId": "QNY7IuTV4x4",
+   "publishAt": "2026-12-29T10:00:00Z",
+   "title": "الحمال مع البنات · ألف ليلة وليلة · الليلة السادسة عشرة",
+   "masterSha256": "cc47aabce284e33d9d9e5f6cf1c876d4b61e0e5462e7f2d0b0497c01214632b3",
+   "coverSha256": "92f7dea44c00cca3d45d7baed9949e94d98fa7cc04170e8cac3bdd4cbf1e0ace",
+   "coverCheck": {
+    "max": {
+     "mean": 4.36,
+     "within12": 92.3,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-20T22:20:42Z"
   }
  ]
 }
