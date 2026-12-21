@@ -340,6 +340,26 @@
    },
    "archived": null,
    "at": "2026-12-20T22:20:42Z"
+  },
+  {
+   "night": 17,
+   "videoId": "yYuSstGfZGo",
+   "publishAt": "2026-12-30T10:00:00Z",
+   "title": "نديم البنات · ألف ليلة وليلة · الليلة السابعة عشرة",
+   "masterSha256": "af6643de3c99ab4d91ae65fc64e1b560e2e6d21cb51a6383af9324348006da2b",
+   "coverSha256": "909a2d01c50ef43691f189e41a0ade582e096fa586b546bfb09a3f9ccc038708",
+   "coverCheck": {
+    "max": {
+     "mean": 4.25,
+     "within12": 92.2,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-21T00:42:26Z"
   }
  ]
 }
