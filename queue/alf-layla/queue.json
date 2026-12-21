@@ -460,6 +460,26 @@
    },
    "archived": null,
    "at": "2026-12-21T07:37:34Z"
+  },
+  {
+   "night": 23,
+   "videoId": "S4iLDmhFPl8",
+   "publishAt": "2027-01-05T10:00:00Z",
+   "title": "الرمانة الحمرا · ألف ليلة وليلة · الليلة الثالثة والعشرون",
+   "masterSha256": "697e52395ed46e675aaad9696f3c361c4d39e41152fa781b8f5c4d4b9a3e7d19",
+   "coverSha256": "4c27ff9bc38dceb1933dd2ff5edf79561ef5443affca035d63e6a75490c8c3eb",
+   "coverCheck": {
+    "max": {
+     "mean": 4.43,
+     "within12": 91.6,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-21T07:53:09Z"
   }
  ]
 }
