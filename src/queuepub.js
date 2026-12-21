@@ -113,7 +113,10 @@ export async function handleQueue(request, env, url) {
   const body = await request.json().catch(() => ({}));
   const text = String(body.text || "").trim();
   const voice = String(body.voice || "Charon");
+  const instructions = String(body.instructions || "").trim().slice(0, 300);
   if (!text || text.length > 600) return json({ ok: false, error: "text مطلوب (٦٠٠ حرف كحد أقصى)" }, 400);
+  /* instructions = نبرة الراوي (style prompt) — بتتقدم على النص في نفس الـprompt */
+  const prompt = instructions ? instructions + "\n\n" + text : text;
   if (!env.GEMINI_API_KEY) return json({ ok: false, error: "GEMINI_API_KEY غير مضبوط" }, 500);
 
   const models = ["gemini-2.5-flash-preview-tts", "gemini-2.0-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
@@ -123,7 +126,7 @@ export async function handleQueue(request, env, url) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`, {
      method: "POST", headers: { "Content-Type": "application/json" },
      body: JSON.stringify({
-      contents: [{ parts: [{ text }] }],
+      contents: [{ parts: [{ text: prompt }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }
      })
     });
