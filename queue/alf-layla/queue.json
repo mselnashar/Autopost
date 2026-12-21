@@ -400,6 +400,26 @@
    },
    "archived": null,
    "at": "2026-12-21T04:00:27Z"
+  },
+  {
+   "night": 20,
+   "videoId": "PkfWCHgW8Co",
+   "publishAt": "2027-01-02T10:00:00Z",
+   "title": "الجب الأسود · ألف ليلة وليلة · الليلة العشرون",
+   "masterSha256": "b54e344293fa6cb585915e92c93b04eb3099505f93721ff2ae21342ec11bd339",
+   "coverSha256": "f775ccbb8a6b3d70dc4bd21cc60a8be2d70acdbefcaa78bd9c2e1a516c1b7a93",
+   "coverCheck": {
+    "max": {
+     "mean": 3.62,
+     "within12": 94.0,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-21T06:52:23Z"
   }
  ]
 }
