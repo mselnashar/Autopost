@@ -15,7 +15,7 @@ import { TOPICS, topicFromContent, stripMd } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 import { cairoSlot, getHours } from "./time.js";
 import { generateAutoContent, generateArticle } from "./generation.js";
-import { findWorkingImage, findBlogImage, requireImage, isCreditFree, saveImageToPost, fetchWikiImage } from "./images.js";
+import { findWorkingImage, findBlogImage, requireImage, isCreditFree, saveImageToPost, fetchWikiImage, drawTopicCover } from "./images.js";
 import { getBlogHours, buildBlogHtml, publishBlogPost } from "./blog.js";
 import { publishPost, publishToFacebook, publishStoryFromUrl, autoStoryEnabled } from "./facebook.js";
 import { notify, notifyChannel, TG_CHANNEL_LINK } from "./notify.js";
@@ -283,8 +283,23 @@ async function runAutomaticPost(env, scheduledTime, force = false, fbOnly = fals
 
   try {
    if (image?.url && await autoStoryEnabled(env)) {
+    let storyUrl = null;
+
     if (isCreditFree(image.license)) {
-     storyNote = " + قصة: " + await publishStoryFromUrl(env, image.url);
+     storyUrl = image.url;
+    } else {
+     /* صورة البوست بتشترط ذكر مصدر، والقصص ملهاش تعليق — نرسم غلاف بتاعنا
+        (مصدره هويتنا، مش صورة خارجية) بدل ما القصة تتخطى كل يوم */
+     try {
+      const cov = await drawTopicCover(env, topic, category);
+      storyUrl = cov?.url || null;
+     } catch (e) {
+      console.log("story cover:", e.message);
+     }
+    }
+
+    if (storyUrl) {
+     storyNote = " + قصة: " + await publishStoryFromUrl(env, storyUrl);
     } else {
      storyNote = " (لم تُنشر قصة: الصورة تشترط ذكر المصدر)";
     }

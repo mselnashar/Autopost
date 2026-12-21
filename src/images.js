@@ -320,7 +320,8 @@ async function findWorkingImage(env, topic, opts = {}) {
 }
 
 /* القصص لا تدعم نصاً مرافقاً، فلا نستخدم تلقائياً إلا صوراً لا تشترط ذكر المصدر */
-const isCreditFree = license => /public domain|cc0|^pd([\s-]|$)/i.test(license || "");
+/* الصور بتاعتنا (غلاف مرسوم بالكود / مولّد) مش محتاجة ذكر مصدر، فينفع تتحوّل قصة من غير تعليق */
+const isCreditFree = license => /public domain|cc0|^pd([\s-]|$)|^design$|^ai-generated$/i.test(license || "");
 
 
 /* ---------- غلاف مرسوم بالكود ----------

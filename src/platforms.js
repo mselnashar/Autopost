@@ -61,27 +61,131 @@ async function platformsStatus(env) {
 }
 
 /* ---------- إنستغرام (نفس حل بيانات الدخول في video.js: توكن IG أو توكن الصفحة مع اكتشاف الحساب تلقائياً؛ يتطلب صورة) ---------- */
+
+/* إنستجرام بيسحب الصورة من رابط عام، فلازم نتأكد إن الرابط بيرجّع صورة فعلية
+   قبل الإرسال — خطأ «Only photo or video can be accepted as media type»
+   معناه إن الرابط مش صورة (صفحة HTML أو 404)، والبوست بيضيع من غير داعي. */
+async function isImageUrl(url) {
+ if (!url) return false;
+
+ try {
+  const r = await fetch(url, { headers: { "User-Agent": "curl/8.5.0" } });
+
+  if (!r.ok) return false;
+
+  const ct = String(r.headers.get("content-type") || "");
+  const buf = await r.arrayBuffer();
+
+  return ct.startsWith("image/") && buf.byteLength > 1000;
+ } catch (e) {
+  return false;
+ }
+}
+
+/* صورة افتراضية بديلة: من جدول fallback_images، وإلا غلاف مرسوم بالكود (بتاعنا) */
+async function defaultIgImage(env, topic) {
+ try {
+  const rs = await env.DB.prepare(
+   "SELECT url FROM fallback_images WHERE url IS NOT NULL ORDER BY COALESCE(last_used_at,'') ASC LIMIT 5"
+  ).all();
+
+  for (const r of rs.results || []) {
+   if (await isImageUrl(r.url)) {
+    await env.DB.prepare(
+     "UPDATE fallback_images SET last_used_at=CURRENT_TIMESTAMP WHERE url=?"
+    ).bind(r.url).run();
+
+    return r.url;
+   }
+  }
+ } catch (e) {
+  console.log("defaultIgImage/fallback:", e.message);
+ }
+
+ try {
+  const { drawTopicCover } = await import("./images.js");
+  const cov = await drawTopicCover(env, topic || "أقوال", "التاريخ");
+
+  if (await isImageUrl(cov.url)) return cov.url;
+ } catch (e) {
+  console.log("defaultIgImage/draw:", e.message);
+ }
+
+ return null;
+}
+
+/* أخطاء حد المعدل: إعادة محاولة بفاصل متزايد بدل ما البوست يضيع */
+const IG_RATE_RE = /limit reached|rate limit|too many|\(#4\)|code[^\d]{0,4}(4|17|32|613)\b/i;
+
+async function igPost(url, params, label) {
+ const delays = [5000, 20000, 60000];
+ let lastErr = null;
+
+ for (let i = 0; i <= delays.length; i++) {
+  const r = await fetch(url, { method: "POST", body: params });
+  const d = await r.json().catch(() => ({}));
+
+  if (r.ok && d.id) return d;
+
+  const msg = d.error?.error_user_msg || d.error?.message || ("فشل " + label);
+
+  lastErr = Error(msg);
+
+  if (i < delays.length && IG_RATE_RE.test(msg)) {
+   console.log("instagram retry " + (i + 1) + "/" + delays.length + " after " + delays[i] + "ms: " + msg);
+   await sleep(delays[i]);
+   continue;
+  }
+
+  throw lastErr;
+ }
+
+ throw lastErr;
+}
+
 async function publishToInstagram(env, content, image) {
- if (!image?.url) throw Error("إنستغرام يتطلب صورة");
+ /* حارس: مفيش إرسال من غير صورة صالحة — صورة البوست، وإلا صورة افتراضية */
+ let imageUrl = null;
+
+ if (image?.url && await isImageUrl(image.url)) {
+  imageUrl = image.url;
+ } else {
+  imageUrl = await defaultIgImage(env, image?.topic || image?.title || String(content || "").split("\n")[0]);
+ }
+
+ if (!imageUrl) {
+  throw Error("إنستغرام: مفيش صورة صالحة ولا صورة افتراضية — اتخطى الإرسال");
+ }
 
  const { igContext } = await import("./video.js");
  const { base, token, id: ig } = await igContext(env);
  const caption = truncate(content, 2100);
+ const params = new URLSearchParams({
+  image_url: imageUrl,
+  caption,
+  access_token: token
+ });
+ const createUrl = `${base}/${ig}/media`;
 
- const mk = await fetch(
-  `${base}/${ig}/media`,
-  {
-   method: "POST",
-   body: new URLSearchParams({
-    image_url: image.url,
-    caption,
-    access_token: token
-   })
+ let md;
+
+ try {
+  md = await igPost(createUrl, params, "إنشاء وسيط إنستغرام");
+ } catch (e) {
+  /* الرابط اترفض كوسيط: محاولة واحدة بصورة افتراضية تانية */
+  if (/only photo or video/i.test(String(e.message || ""))) {
+   const alt = await defaultIgImage(env, image?.topic || image?.title || String(content || "").split("\n")[0]);
+
+   if (alt && alt !== imageUrl) {
+    params.set("image_url", alt);
+    md = await igPost(createUrl, params, "إنشاء وسيط إنستغرام (صورة افتراضية)");
+   } else {
+    throw e;
+   }
+  } else {
+   throw e;
   }
- );
- const md = await mk.json();
-
- if (!mk.ok || !md.id) throw Error(md.error?.message || "فشل إنشاء وسيط إنستغرام");
+ }
 
  /* انتظار معالجة الحاوية قبل النشر — النشر الفوري يرجع Media ID is not available */
  let ready = false;
@@ -98,16 +202,11 @@ async function publishToInstagram(env, content, image) {
   if (sd.status_code === "ERROR") throw Error("إنستغرام رفض معالجة الصورة");
  }
 
- const pub = await fetch(
+ const pd = await igPost(
   `${base}/${ig}/media_publish`,
-  {
-   method: "POST",
-   body: new URLSearchParams({ creation_id: md.id, access_token: token })
-  }
+  new URLSearchParams({ creation_id: md.id, access_token: token }),
+  "نشر إنستغرام"
  );
- const pd = await pub.json();
-
- if (!pub.ok || !pd.id) throw Error(pd.error?.message || "فشل نشر إنستغرام");
 
  return String(pd.id);
 }
@@ -254,6 +353,11 @@ async function publishExtraPlatforms(env, content, image) {
  for (const key of Object.keys(PLATFORM_FUNS)) {
   if (!(await platformEnabled(env, key))) continue;
 
+  if (key === "instagram" && !image?.url) {
+   results[key] = { ok: false, error: "اتخطى: مفيش صورة (إنستغرام يتطلب صورة)" };
+   continue;
+  }
+
   try {
    results[key] = { ok: true, id: await PLATFORM_FUNS[key](env, content, image) };
   } catch (e) {
@@ -274,5 +378,6 @@ async function publishExtraPlatforms(env, content, image) {
 
 export {
  truncate, platformEnabled, platformsStatus, publishExtraPlatforms,
- publishToInstagram, publishToTelegramChannel, publishToX
+ publishToInstagram, publishToTelegramChannel, publishToX,
+ isImageUrl, defaultIgImage, igPost
 };
