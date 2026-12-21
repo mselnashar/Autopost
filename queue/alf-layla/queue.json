@@ -380,6 +380,26 @@
    },
    "archived": null,
    "at": "2026-12-21T01:00:50Z"
+  },
+  {
+   "night": 19,
+   "videoId": "Iox2rHtpZCE",
+   "publishAt": "2027-01-01T10:00:00Z",
+   "title": "السيوف السبعة · ألف ليلة وليلة · الليلة التاسعة عشرة",
+   "masterSha256": "6ccde8e3e0ca15f4443d970a918be352eaeb793b1c840af8237cc004474889ae",
+   "coverSha256": "ef2b48d193cce3c6325bc183ca1c60f482b3fb147872718451127955183a7a71",
+   "coverCheck": {
+    "max": {
+     "mean": 4.01,
+     "within12": 93.1,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-21T04:00:27Z"
   }
  ]
 }
