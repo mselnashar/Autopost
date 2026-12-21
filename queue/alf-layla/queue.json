@@ -440,6 +440,26 @@
    },
    "archived": null,
    "at": "2026-12-21T07:18:37Z"
+  },
+  {
+   "night": 22,
+   "videoId": "Td2EaHHgw6k",
+   "publishAt": "2027-01-04T10:00:00Z",
+   "title": "القرد اللي بيكتب · ألف ليلة وليلة · الليلة الثانية والعشرون",
+   "masterSha256": "e718c334562e3831f084ea501961093d8375bfb291a8dabb23fec43dbb4007c2",
+   "coverSha256": "9a9b963867022f288ea6b26d4529285183ef0e7b2d308b6d74dc9e2c076244f2",
+   "coverCheck": {
+    "max": {
+     "mean": 4.37,
+     "within12": 92.0,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-21T07:37:34Z"
   }
  ]
 }
