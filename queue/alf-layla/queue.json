@@ -360,6 +360,26 @@
    },
    "archived": null,
    "at": "2026-12-21T00:42:26Z"
+  },
+  {
+   "night": 18,
+   "videoId": "PiccblT8XXY",
+   "publishAt": "2026-12-31T10:00:00Z",
+   "title": "الكلبتين السود · ألف ليلة وليلة · الليلة الثامنة عشرة",
+   "masterSha256": "43c43284636a3df14c30aa28069ee318d63fbcf8e9fda36ce520e2bb0ae0e586",
+   "coverSha256": "ebdeb7a67f94f50e1870df760496d01309ad66898c66befc43bb0fcab6491cd7",
+   "coverCheck": {
+    "max": {
+     "mean": 3.79,
+     "within12": 93.4,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-21T01:00:50Z"
   }
  ]
 }
