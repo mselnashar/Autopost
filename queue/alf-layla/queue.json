@@ -420,6 +420,26 @@
    },
    "archived": null,
    "at": "2026-12-21T06:52:23Z"
+  },
+  {
+   "night": 21,
+   "videoId": "dCIPBwF0CDg",
+   "publishAt": "2027-01-03T10:00:00Z",
+   "title": "الدار اللي تحت الأرض · ألف ليلة وليلة · الليلة الحادية والعشرون",
+   "masterSha256": "9b9dfea53d9979b65f9e7fb46f8d6ee5d3e7d89cb6de29c74bf122168281a5d0",
+   "coverSha256": "7d32f984d9df510677f80b1a7f8acf7ee1614050b621fdb24d19866c65d6317a",
+   "coverCheck": {
+    "max": {
+     "mean": 4.62,
+     "within12": 91.4,
+     "size": [
+      405,
+      720
+     ]
+    }
+   },
+   "archived": null,
+   "at": "2026-12-21T07:18:37Z"
   }
  ]
 }
