@@ -438,6 +438,7 @@ function parseTags(raw) {
    if (!r.ok) return json({ ok: false, http: r.status, error: d.error?.message }, 502);
    return json({ ok: true, items: (d.items || []).map(x => ({
     id: x.id, title: x.snippet?.title, publishedAt: x.snippet?.publishedAt,
+    channelId: x.snippet?.channelId || null, channelTitle: x.snippet?.channelTitle || null,
     privacy: x.status?.privacyStatus, uploadStatus: x.status?.uploadStatus,
     publishAt: x.status?.publishAt || null, rejectionReason: x.status?.rejectionReason || null,
     failureReason: x.status?.failureReason || null, license: x.status?.license,
