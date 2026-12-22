@@ -22,6 +22,9 @@ const DEFAULT_PAGE_ID = "282216368809712";
 import { GRAPH_VERSION, pageId, sleep } from "./config.js";
 import { ensureAutoSchema } from "./db.js";
 import { fetchWikiImage } from "./images.js";
+import { stageImage, deleteMedia } from "./media.js";
+import { instagramJpeg } from "./ig-photo-format.js";
+const IG_MEDIA_ORIGIN = "https://aqwal-bot.mselnashar.workers.dev";
 
 /* قطع النص عند حد الكلمات */
 function truncate(text, max) {
@@ -62,24 +65,37 @@ async function platformsStatus(env) {
 
 /* ---------- إنستغرام (نفس حل بيانات الدخول في video.js: توكن IG أو توكن الصفحة مع اكتشاف الحساب تلقائياً؛ يتطلب صورة) ---------- */
 
-/* إنستجرام بيسحب الصورة من رابط عام، فلازم نتأكد إن الرابط بيرجّع صورة فعلية
-   قبل الإرسال — خطأ «Only photo or video can be accepted as media type»
-   معناه إن الرابط مش صورة (صفحة HTML أو 404)، والبوست بيضيع من غير داعي. */
+/* Bound untrusted image downloads before decoding or staging a photo. */
+const MAX_IG_PHOTO_BYTES = 8 * 1024 * 1024;
+async function readIgImage(url) {
+ const r = await fetch(url, { headers: { "User-Agent": "curl/8.5.0" }, signal: AbortSignal.timeout(10_000) });
+ const contentType = r.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+ if (!r.ok || !["image/jpeg", "image/png"].includes(contentType) || !r.body || Number(r.headers.get("content-length") || 0) > MAX_IG_PHOTO_BYTES) {
+  await r.body?.cancel();
+  throw Error("Instagram photo source is not an accepted image");
+ }
+ const reader = r.body.getReader();
+ const chunks = [];
+ let size = 0;
+ try {
+  while (true) {
+   const { done, value } = await reader.read();
+   if (done) break;
+   size += value.byteLength;
+   if (size > MAX_IG_PHOTO_BYTES) { await reader.cancel(); throw Error("Instagram photo source is too large"); }
+   chunks.push(value);
+  }
+ } finally { reader.releaseLock(); }
+ const bytes = new Uint8Array(size);
+ let offset = 0;
+ for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+ return bytes;
+}
+
 async function isImageUrl(url) {
  if (!url) return false;
-
- try {
-  const r = await fetch(url, { headers: { "User-Agent": "curl/8.5.0" } });
-
-  if (!r.ok) return false;
-
-  const ct = String(r.headers.get("content-type") || "");
-  const buf = await r.arrayBuffer();
-
-  return ct.startsWith("image/") && buf.byteLength > 1000;
- } catch (e) {
-  return false;
- }
+ try { return (await readIgImage(url)).byteLength > 1000; }
+ catch { return false; }
 }
 
 /* صورة افتراضية بديلة: من جدول fallback_images، وإلا غلاف مرسوم بالكود (بتاعنا) */
@@ -114,101 +130,75 @@ async function defaultIgImage(env, topic) {
  return null;
 }
 
-/* أخطاء حد المعدل: إعادة محاولة بفاصل متزايد بدل ما البوست يضيع */
-const IG_RATE_RE = /limit reached|rate limit|too many|\(#4\)|code[^\d]{0,4}(4|17|32|613)\b/i;
+/* Keep only Meta's safe numeric diagnostics, plus a redacted message. */
+function igError(phase, payload, http, token = "", fallback = "Instagram request failed") {
+ const raw = payload?.error || {};
+ let message = String(raw.error_user_msg || raw.message || fallback);
+ if (token) message = message.split(token).join("[redacted]");
+ message = message.replace(/https?:\/\/\S+/gi, "[url redacted]")
+  .replace(/(?:Bearer\s+|access_token\s*[=:]\s*)[^\s,;]+/gi, "[credential redacted]")
+  .slice(0, 200);
+ const e = new Error(message);
+ e.instagram = { phase, http: Number.isInteger(http) ? http : null,
+  code: Number.isInteger(raw.code) ? raw.code : null,
+  subcode: Number.isInteger(raw.error_subcode) ? raw.error_subcode : null };
+ return e;
+}
 
-async function igPost(url, params, label) {
- const delays = [5000, 20000, 60000];
- let lastErr = null;
-
- for (let i = 0; i <= delays.length; i++) {
-  const r = await fetch(url, { method: "POST", body: params });
-  const d = await r.json().catch(() => ({}));
-
-  if (r.ok && d.id) return d;
-
-  const msg = d.error?.error_user_msg || d.error?.message || ("فشل " + label);
-
-  lastErr = Error(msg);
-
-  if (i < delays.length && IG_RATE_RE.test(msg)) {
-   console.log("instagram retry " + (i + 1) + "/" + delays.length + " after " + delays[i] + "ms: " + msg);
-   await sleep(delays[i]);
-   continue;
-  }
-
-  throw lastErr;
+async function igImageRequest(url, { phase, token, params }) {
+ let res;
+ try {
+  const headers = { Authorization: "Bearer " + token };
+  res = await fetch(url, params ? { method: "POST", body: params, headers } : { headers });
+ } catch {
+  throw igError(phase, null, null, "", "Instagram network request failed");
  }
+ const data = await res.json().catch(() => null);
+ if (!res.ok || !data || data.error) throw igError(phase, data, res.status, token);
+ return { data, http: res.status };
+}
 
- throw lastErr;
+async function igPost(url, params, phase, token) {
+ const { data, http } = await igImageRequest(url, { phase, token, params });
+ if (!data.id) throw igError(phase, data, http, token, "Instagram response has no media ID");
+ return data;
 }
 
 async function publishToInstagram(env, content, image) {
- /* حارس: مفيش إرسال من غير صورة صالحة — صورة البوست، وإلا صورة افتراضية */
- let imageUrl = null;
-
- if (image?.url && await isImageUrl(image.url)) {
-  imageUrl = image.url;
- } else {
-  imageUrl = await defaultIgImage(env, image?.topic || image?.title || String(content || "").split("\n")[0]);
- }
-
- if (!imageUrl) {
-  throw Error("إنستغرام: مفيش صورة صالحة ولا صورة افتراضية — اتخطى الإرسال");
- }
+ const imageUrl = image?.url && await isImageUrl(image.url)
+  ? image.url : await defaultIgImage(env, image?.topic || image?.title || String(content || "").split("\n")[0]);
+ if (!imageUrl) throw igError("prepare", null, null, "", "إنستغرام: مفيش صورة صالحة ولا صورة افتراضية");
 
  const { igContext } = await import("./video.js");
- const { base, token, id: ig } = await igContext(env);
- const caption = truncate(content, 2100);
- const params = new URLSearchParams({
-  image_url: imageUrl,
-  caption,
-  access_token: token
- });
- const createUrl = `${base}/${ig}/media`;
-
- let md;
-
+ let ctx;
+ try { ctx = await igContext(env); }
+ catch { throw igError("auth", null, null, "", "Instagram login or account lookup failed"); }
+ const { base, token, id: ig } = ctx;
+ let staged;
  try {
-  md = await igPost(createUrl, params, "إنشاء وسيط إنستغرام");
- } catch (e) {
-  /* الرابط اترفض كوسيط: محاولة واحدة بصورة افتراضية تانية */
-  if (/only photo or video/i.test(String(e.message || ""))) {
-   const alt = await defaultIgImage(env, image?.topic || image?.title || String(content || "").split("\n")[0]);
-
-   if (alt && alt !== imageUrl) {
-    params.set("image_url", alt);
-    md = await igPost(createUrl, params, "إنشاء وسيط إنستغرام (صورة افتراضية)");
-   } else {
-    throw e;
+  const bytes = (imageUrl === image?.url ? image.bytes : null) || await readIgImage(imageUrl);
+  staged = await stageImage(env, IG_MEDIA_ORIGIN, instagramJpeg(bytes), "jpg");
+ } catch {
+  throw igError("prepare", null, null, "", "Instagram photo could not be prepared as a JPEG");
+ }
+ const params = new URLSearchParams({ image_url: staged.url, caption: truncate(content, 2100) });
+ try {
+  // One request per write stage. A rate limit, account restriction or ambiguous
+  // transport error must not cause another creation or publish request.
+  const md = await igPost(`${base}/${ig}/media`, params, "create", token);
+  let ready = false;
+  for (let i = 0; i < 10 && !ready; i++) {
+   await sleep(3000);
+   const { data, http } = await igImageRequest(`${base}/${md.id}?fields=status_code`, { phase: "process", token });
+   if (data.status_code === "FINISHED") ready = true;
+   if (["ERROR", "EXPIRED"].includes(data.status_code)) {
+    throw igError("process", data, http, token, "Instagram processing status: " + data.status_code);
    }
-  } else {
-   throw e;
   }
- }
-
- /* انتظار معالجة الحاوية قبل النشر — النشر الفوري يرجع Media ID is not available */
- let ready = false;
-
- for (let i = 0; i < 10 && !ready; i++) {
-  await sleep(3000);
-
-  const st = await fetch(
-   `${base}/${md.id}?fields=status_code&access_token=${encodeURIComponent(token)}`
-  );
-  const sd = await st.json().catch(() => ({}));
-
-  if (sd.status_code === "FINISHED") ready = true;
-  if (sd.status_code === "ERROR") throw Error("إنستغرام رفض معالجة الصورة");
- }
-
- const pd = await igPost(
-  `${base}/${ig}/media_publish`,
-  new URLSearchParams({ creation_id: md.id, access_token: token }),
-  "نشر إنستغرام"
- );
-
- return String(pd.id);
+  if (!ready) throw igError("process", null, null, "", "Instagram processing timed out before FINISHED");
+  const pd = await igPost(`${base}/${ig}/media_publish`, new URLSearchParams({ creation_id: md.id }), "publish", token);
+  return String(pd.id);
+ } finally { await deleteMedia(env, staged.key); }
 }
 
 /* ---------- قناة تيليجرام ---------- */
@@ -347,21 +337,22 @@ async function publishToX(env, content, image) {
 const PLATFORM_NAMES = { instagram: "إنستغرام", telegram: "تيليجرام", x: "إكس" };
 const PLATFORM_FUNS = { instagram: publishToInstagram, telegram: publishToTelegramChannel, x: publishToX };
 
-async function publishExtraPlatforms(env, content, image) {
+async function publishExtraPlatforms(env, content, image, { skipInstagram = false } = {}) {
  const results = {};
 
  for (const key of Object.keys(PLATFORM_FUNS)) {
+  if (key === "instagram" && skipInstagram) continue;
   if (!(await platformEnabled(env, key))) continue;
 
   if (key === "instagram" && !image?.url) {
-   results[key] = { ok: false, error: "اتخطى: مفيش صورة (إنستغرام يتطلب صورة)" };
+   results[key] = { ok: false, error: "اتخطى: مفيش صورة (إنستغرام يتطلب صورة)", phase: "prepare", http: null, code: null, subcode: null };
    continue;
   }
 
   try {
    results[key] = { ok: true, id: await PLATFORM_FUNS[key](env, content, image) };
   } catch (e) {
-   results[key] = { ok: false, error: String(e.message || e).slice(0, 200) };
+   results[key] = { ok: false, error: String(e.message || e).slice(0, 200), ...(key === "instagram" ? (e.instagram || { phase: "internal", http: null, code: null, subcode: null }) : {}) };
   }
  }
 

@@ -263,7 +263,9 @@ async function runAutomaticPost(env, scheduledTime, force = false, fbOnly = fals
   const retryNote = pubRes.attempts.length ? " (بعد إعادة محاولة: " + pubRes.attempts.join("؛ ") + ")" : "";
 
   /* المنصات الإضافية المفعّلة — فشلها لا يؤثر على المنشور */
-  const extras = fbOnly ? { results: {}, note: " (اختبار: فيسبوك فقط)" } : await publishExtraPlatforms(env, content, logoImage);
+  const igHour = !fbOnly ? (await env.DB.prepare("SELECT value FROM auto_settings WHERE key='ig_text_slot_hour'").first())?.value : null;
+  const skipInstagram = /^(?:[01]?\d|2[0-3])$/.test(igHour || "") && slot.hour !== Number(igHour);
+  const extras = fbOnly ? { results: {}, note: " (اختبار: فيسبوك فقط)" } : await publishExtraPlatforms(env, content, logoImage, { skipInstagram });
 
   /* تحديث حالة المنشور */
   await env.DB.prepare(
